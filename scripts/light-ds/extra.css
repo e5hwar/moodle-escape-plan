@@ -1,0 +1,16 @@
+/* Hand-written additions to the Light Design System — the few rules the colour
+   mapping in generate.mjs can't derive. Write selectors plainly; the generator
+   scopes them to <html data-ds="light">. Colour only. */
+
+/* Keycap on a filled CTA: stays white on the fill. */
+:is(.cta-primary, .new-task, .btn-primary, .btn-publish, .btn-apply, .prm-cta):not(:disabled, .is-disabled) .cta-kbd {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+}
+/* A chosen score chip is a filled chip: white numeral, a deeper edge of its own hue. */
+.rvc-score.is-pass, .rvc-score:disabled.is-pass, .rvc-score:disabled.is-pass:hover { color: #fff; border-color: #0b8046; }
+.rvc-score.is-fail, .rvc-score:disabled.is-fail, .rvc-score:disabled.is-fail:hover { color: #fff; border-color: #b80f20; }
+
+/* The open search panel is a white card like every other menu; its own edge is
+   a 10% wash that vanishes on white, so it takes the menus' hairline. */
+.usearch-panel { border-color: rgba(189, 189, 189, 0.5); }

@@ -14,6 +14,7 @@ const DS_OPTIONS: { key: DesignSystem; label: string }[] = [
   { key: "skillcat", label: "SkillCat Design System" },
   { key: "play", label: "Eshwar's Play Area" },
   { key: "lab", label: "Lab Design System" },
+  { key: "light", label: "Play Area Light" },
 ];
 
 export function DemoControlsRoot({ children }: { children: ReactNode }) {

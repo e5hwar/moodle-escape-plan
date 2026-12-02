@@ -4,13 +4,17 @@ import { useSyncExternalStore } from "react";
  * "Design System" setting. "play" is the prototype as built (Eshwar's Play
  * Area); "skillcat" is the SkillCat UI library, drawn to Eric's LMS screens
  * (Figma DJoYweP5YPusfzCFDByOFp); "lab" is the experimental Lab look
- * (src/lab-ds.css, specs/lab-ds.md). The choice is a `data-ds` attribute on
- * <html> that src/skillcat-ds.css and src/lab-ds.css key off, plus this store for the few
- * places markup has to differ (the sidebar rail, the date range menu). The
+ * (src/lab-ds.css, specs/lab-ds.md); "light" is the Play Area in light mode —
+ * the same components and behaviour with only the colours changed
+ * (src/light-ds.css, generated from index.css by scripts/light-ds). The choice
+ * is a `data-ds` attribute on <html> that src/skillcat-ds.css, src/lab-ds.css
+ * and src/light-ds.css key off, plus this store for the few places markup has
+ * to differ (the sidebar rail, the date range menu) — those all test for
+ * "skillcat", so the light look follows the Play Area's markup everywhere. The
  * React tree is the same either way, so switching keeps the screen, its
  * scroll and anything typed. Survives a reload via localStorage. */
 
-export type DesignSystem = "skillcat" | "play" | "lab";
+export type DesignSystem = "skillcat" | "play" | "lab" | "light";
 
 /* The key carries a version so a stored choice from before the default
  * flipped to SkillCat (2026-11-03) is ignored once, instead of pinning old
@@ -22,7 +26,7 @@ const DEFAULT: DesignSystem = "skillcat";
 function read(): DesignSystem {
   try {
     const v = localStorage.getItem(KEY);
-    if (v === "skillcat" || v === "play" || v === "lab") return v;
+    if (v === "skillcat" || v === "play" || v === "lab" || v === "light") return v;
   } catch {
     /* storage blocked — fall through to the default */
   }
@@ -34,7 +38,7 @@ const listeners = new Set<() => void>();
 
 function apply(ds: DesignSystem) {
   const root = document.documentElement;
-  if (ds === "skillcat" || ds === "lab") root.setAttribute("data-ds", ds);
+  if (ds === "skillcat" || ds === "lab" || ds === "light") root.setAttribute("data-ds", ds);
   else root.removeAttribute("data-ds");
 }
 apply(current);
