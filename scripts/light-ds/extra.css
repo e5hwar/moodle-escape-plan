@@ -1,16 +1,105 @@
-/* Hand-written additions to the Light Design System — the few rules the colour
-   mapping in generate.mjs can't derive. Write selectors plainly; the generator
-   scopes them to <html data-ds="light">. Colour only. */
+/* Hand-written additions to the Light Design System (direction 1a) — what the
+   role mapping in generate.mjs can't derive from index.css. Write selectors
+   plainly; the generator scopes them to <html data-ds="light"> at no added
+   specificity, so a rule here needs at least the weight of the index.css rule
+   it answers. Declarations index.css makes in several places (radii, type
+   sizes) are retuned by the "restyle" list in tokens.json instead. */
 
-/* Keycap on a filled CTA: stays white on the fill. */
+/* ───────── Buttons ───────── */
+/* Keycap: well on a white button, a white veil on a filled one, hairline grey when disabled. */
+.cta-kbd { color: #5c5c5c; }
 :is(.cta-primary, .new-task, .btn-primary, .btn-publish, .btn-apply, .prm-cta):not(:disabled, .is-disabled) .cta-kbd {
   color: #fff;
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.22);
+}
+:is(.btn-publish, .btn-save-draft, .prm-cta, .prm-quiet, .btn-apply, .new-task, .cta-primary, .cta-quiet, .btn-primary):is(:disabled, .is-disabled) .cta-kbd {
+  background: #ebebeb;
 }
 /* A chosen score chip is a filled chip: white numeral, a deeper edge of its own hue. */
-.rvc-score.is-pass, .rvc-score:disabled.is-pass, .rvc-score:disabled.is-pass:hover { color: #fff; border-color: #0b8046; }
-.rvc-score.is-fail, .rvc-score:disabled.is-fail, .rvc-score:disabled.is-fail:hover { color: #fff; border-color: #b80f20; }
+.rvc-score.is-pass, .rvc-score:disabled.is-pass, .rvc-score:disabled.is-pass:hover { color: #fff; border-color: #0a6e3d; }
+.rvc-score.is-fail, .rvc-score:disabled.is-fail, .rvc-score:disabled.is-fail:hover { color: #fff; border-color: #b81c2a; }
 
-/* The open search panel is a white card like every other menu; its own edge is
-   a 10% wash that vanishes on white, so it takes the menus' hairline. */
-.usearch-panel { border-color: rgba(189, 189, 189, 0.5); }
+/* ───────── Search ───────── */
+.usearch-bar:hover:not(.open) { border-color: #c2c2c2; }
+.usearch-bar.open, .usearch-bar:focus-within { border-color: #161616; }
+.tasks.clh .toolbar .usearch-bar:hover:not(.open)::before, .tasks.clh .toolbar .usearch-bar:hover:not(.open)::after { border-color: #c2c2c2; }
+.tasks.clh .toolbar .usearch-bar.open::before, .tasks.clh .toolbar .usearch-bar.open::after { border-color: #161616; }
+.tasks.clh .toolbar .usearch-bar:hover:not(.open)::after, .tasks.clh .toolbar .usearch-bar.open::after { border-top-color: transparent; }
+.usearch-input, .search-input input { caret-color: #f05523; }
+/* The large landing search bar sits flat: a 1px lift, not a floating shadow. */
+.tasks.clh .clh-head > .toolbar::before { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
+.tasks.lm .toolbar .usearch-bar, .tasks.lm .toolbar .search-input { box-shadow: 0 1px 2px rgba(0, 0, 0, calc(0.04 - 0.04 * var(--lm))); }
+
+/* ───────── Filter pills ───────── */
+.filter-pill-dashed:hover, .filter-pill-dashed.open { color: #161616; }
+.filter-pill-dashed:hover .icon, .filter-pill-dashed.open .icon { color: #161616; }
+.filter-applied { background-color: #fff; }
+.filter-applied-clear { color: #707070; }
+
+/* ───────── Menus ───────── */
+.ct-menu-item:hover .cta-kbd { background: #ebebeb; }
+
+/* ───────── Checkbox: white box on a strong edge; checked is solid orange with a white check ───────── */
+.checkbox, .dropdown-list .checkbox, .prm-check, .row-checkbox {
+  background: #fff;
+  border-width: 1px;
+  border-color: #c2c2c2;
+  border-radius: 4px;
+}
+.checkbox.checked, .dropdown-list .checkbox.checked, .stm-table .checkbox.checked, .stm-table .checkbox.partial, .prm-check.is-on, .row-checkbox.checked {
+  background: #f05523;
+  border-color: #f05523;
+  color: #fff;
+}
+
+/* ───────── Toggle ───────── */
+.toggle { background: #c2c2c2; }
+.toggle.is-disabled { background: #ebebeb; }
+.toggle-knob { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); }
+
+/* ───────── Form controls ───────── */
+.form-input, .lang-field, .select-field { background-color: #fff; }
+.form-label-error, .lang-field-count.is-over, .ctb-item-error, .ctb-empty.has-error, .mid-drop-error { color: #c81e2c; }
+.form-label-warning, .lang-field-count.is-warn { color: #8f5800; }
+.seg-control { background: #fff; }
+.seg-btn.active { box-shadow: none; }
+.seg-btn.active.accent { box-shadow: inset 0 0 0 1px #f6bfa8; color: #c2410c; }
+.radio-card { background: #fff; }
+.radio-card:hover { background: #f7f7f7; }
+.radio-card:disabled:hover { background: #fff; }
+
+/* ───────── Table ───────── */
+/* The sorted column's label is primary ink. */
+.table thead th[class]:has(.sort-icon--active) { color: #161616; }
+/* The sticky actions cell matches its row; no gradient strip before it. */
+.col-actions::before { background-image: none; }
+
+/* ───────── Note cards, toast, tooltip ───────── */
+.note-card--link:hover { filter: brightness(0.97); }
+.pl-copied-toast { color: #0a5c33; }
+.pl-copied-toast-icon { color: #0a7541; }
+/* The tooltip is inverted: ink ground, white text, no edge. */
+.hover-tip { background: #161616; border-color: transparent; color: #fff; }
+
+/* ───────── Dialog ───────── */
+.prm-content { color: #5c5c5c; }
+.prm-foot { border-top-color: #ebebeb; }
+
+/* ───────── Review consoles ───────── */
+/* The name-mismatch card is an inset card: row-hover grey on a hairline. */
+.prc-mismatch { box-shadow: inset 0 0 0 1px #ebebeb; }
+.prc-rail::after { box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06); }
+
+/* ───────── Surfaces: a wash panel in the Play Area is a white card on a control edge ─────────
+   These carry no border of their own in index.css, so the edge is an outline: it
+   takes no space, and it draws over the card's children. */
+.sub-summary, .file-row, .file-card, .price-id-fields, .price-id-matrix,
+.ctb-course-task, .ctb-lesson, .rot-course, .cp-rate-rows, .confirm-card, .cs-card,
+.ind-row-hidden, .mid-upload-preview, .rvc-audio,
+:where(.qz, .qsec, .qed-tbl, .cc-panel, .lc-panel, .ind-assign) {
+  outline: 1px solid #dcdcdc;
+  outline-offset: -1px;
+}
+
+/* Side columns that were a wash: white, split from the page by a hairline. */
+.rvc-railcol, .pp-side, .spc-rail, .aw-preview, .cw-impact { box-shadow: inset 1px 0 0 #ebebeb; }

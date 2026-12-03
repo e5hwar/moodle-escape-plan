@@ -702,6 +702,8 @@ function AwardsTable({
             {
               label: "Download Card",
               icon: <DownloadIcon />,
+              disabled: !menu.award.hasCard,
+              title: menu.award.hasCard ? undefined : "This Award has no Card",
               onPick: () => {
                 downloadFile(
                   `${menu.award.awardNumber}-card.svg`,
@@ -741,7 +743,9 @@ function AwardsTable({
 function downloadAllAwards(userName: string, awards: AwardRecord[]) {
   const files: ZipEntry[] = [];
   for (const a of awards) {
-    files.push({ name: `${a.awardNumber}-card.svg`, content: awardCardSvg(userName, a) });
+    if (a.hasCard) {
+      files.push({ name: `${a.awardNumber}-card.svg`, content: awardCardSvg(userName, a) });
+    }
     if (a.hasCertificate) {
       files.push({ name: `${a.awardNumber}-certificate.svg`, content: awardCertSvg(userName, a) });
     }

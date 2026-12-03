@@ -6,6 +6,7 @@ import {
   } from "./icons";
 import { useTouchedKeys } from "./fieldFlags";
 import { TemplatePickerModal } from "./TemplatePickerModal";
+import { SelectField } from "./SelectField";
 import { RadioCard } from "./NewCompanyWizard";
 import { ConfirmModal } from "./AwardTableParts";
 import { WizardKeyHint, useWizardEnterShortcut } from "./wizardKeys";
@@ -43,7 +44,7 @@ type Props = {
 type Data = {
   certificationId: string;
   meritTier: MeritTier;
-  cardTemplateId?: string;
+  hasCard: boolean;
   certificateTemplateId?: string;
   status: AwardStatus;
 };
@@ -54,12 +55,12 @@ function initialData(p: Props): Data {
     return {
       certificationId: p.certification.id,
       meritTier: a.meritTier,
-      cardTemplateId: a.cardTemplateId,
+      hasCard: a.hasCard,
       certificateTemplateId: a.certificateTemplateId,
       status: a.status,
     };
   }
-  return { certificationId: p.certification.id, meritTier: "Bronze", status: "Active" };
+  return { certificationId: p.certification.id, meritTier: "Bronze", hasCard: false, status: "Active" };
 }
 
 /**
@@ -96,7 +97,7 @@ export function NewAwardWizard(props: Props) {
 
   // Every Award should display a Card on the Portfolio; require at least one
   // appearance.
-  const appearanceValid = !!data.cardTemplateId || !!data.certificateTemplateId;
+  const appearanceValid = data.hasCard || !!data.certificateTemplateId;
   // Editing with nothing changed: nothing to save, so Save Changes stays dimmed.
   const unchanged = isEditing && !dirty;
   const canSave = appearanceValid && !unchanged;
@@ -128,7 +129,7 @@ export function NewAwardWizard(props: Props) {
       id: base?.id ?? issueAwardId(props.allAwards),
       certificationId: data.certificationId,
       meritTier: data.meritTier,
-      cardTemplateId: data.cardTemplateId,
+      hasCard: data.hasCard,
       certificateTemplateId: data.certificateTemplateId,
       status: data.status,
       createdBy: base?.createdBy ?? "SkillCat",
@@ -185,19 +186,11 @@ export function NewAwardWizard(props: Props) {
                 {/* Both carry the `*`: an Award needs at least one appearance,
                     so neither is individually optional — which one you drop is
                     the choice. The blocked Create button spells the rule out. */}
-                <TemplateField
-                  label={t("Card Design")}
-                  required
+                <CardDesignField
+                  hasCard={data.hasCard}
+                  onChange={(hasCard) => update({ hasCard })}
                   error={cardMissing}
                   onLeave={() => touch("card")}
-                  templates={props.templates}
-                  selectedId={data.cardTemplateId}
-                  onSelect={(id) => update({ cardTemplateId: id })}
-                  emptyLabel={t("No Card")}
-                  pickerTitle={t("Select Card Design")}
-                  pickerDescription={t("Pick the Design Template for this Award’s Card on the user’s Portfolio.")}
-                  awards={props.allAwards}
-                  help={t("Compact visual shown on the user\u2019s Portfolio. Recommended for every Award.")}
                 />
                 <TemplateField
                   label={t("Certificate Design")}
@@ -220,7 +213,7 @@ export function NewAwardWizard(props: Props) {
         </div>
 
         <AwardPreview
-          card={props.templates.find((t) => t.id === data.cardTemplateId)}
+          card={data.hasCard}
           certificate={props.templates.find((t) => t.id === data.certificateTemplateId)}
         />
       </div>
@@ -368,14 +361,54 @@ function StatusField({
   );
 }
 
-/* ─────────────── Card / Certificate appearance ─────────────── */
+/* ─────────────── Card appearance ─────────────── */
+
+/* The Card is one fixed SkillCat design (2026-12-03): the app animates it in
+   Rive, which fills in text but can't swap layouts, so there is nothing to
+   pick but whether the Award shows it. A plain two-option Single-Select —
+   no template picker. "No Card" is the default for a new Award. */
+const NO_CARD = "No Card";
+const DEFAULT_CARD = "SkillCat Default Card Design";
+
+function CardDesignField({
+  hasCard,
+  onChange,
+  error,
+  onLeave,
+}: {
+  hasCard: boolean;
+  onChange: (hasCard: boolean) => void;
+  error: boolean;
+  onLeave: () => void;
+}) {
+  const t = useDsText();
+  return (
+    <div className="form-group">
+      <label className="form-label">
+        {t("Card Design")}<span className="req">*</span>
+        {error && (
+          <span className="form-label-error">{t("Choose a Card or a Certificate design")}</span>
+        )}
+      </label>
+      <SelectField
+        value={hasCard ? DEFAULT_CARD : NO_CARD}
+        options={[NO_CARD, DEFAULT_CARD] as const}
+        onChange={(v) => onChange(v === DEFAULT_CARD)}
+        onOpenChange={(open) => { if (!open) onLeave(); }}
+        className={`select-field--full${error ? " has-error" : ""}`}
+      />
+      <p className="form-help">{t("Compact visual shown on the user\u2019s Portfolio. Recommended for every Award.")}</p>
+    </div>
+  );
+}
+
+/* ─────────────── Certificate appearance ─────────────── */
 
 /* An appearance is a Design Template, picked in the template picker (Figma
    682:2321, run single-pick like Find a Deep Link). The field is a plain
    Single-Select shell — name and caret, no artwork; the picker's rows and the
-   preview rail show the picture. "No Card" / "No Certificate" is a row in the
-   picker rather than a clear button, because no appearance is a real answer
-   for the Certificate. */
+   preview rail show the picture. "No Certificate" is a row in the
+   picker rather than a clear button, because no Certificate is a real answer. */
 function TemplateField({
   label,
   help,
@@ -471,7 +504,7 @@ function AwardPreview({
   card,
   certificate,
 }: {
-  card?: AwardDesignTemplate;
+  card: boolean;
   certificate?: AwardDesignTemplate;
 }) {
   const t = useDsText();
@@ -494,7 +527,7 @@ function AwardPreview({
               <div className="art-ph aw-art aw-art--card">
                 {t("The Card must show here with the Viewer's data used for the dynamic fields")}
               </div>
-              <p className="form-help">{card.name}</p>
+              <p className="form-help">{DEFAULT_CARD}</p>
             </div>
           )}
 

@@ -5,7 +5,8 @@ import { useSyncExternalStore } from "react";
  * Area); "skillcat" is the SkillCat UI library, drawn to Eric's LMS screens
  * (Figma DJoYweP5YPusfzCFDByOFp); "lab" is the experimental Lab look
  * (src/lab-ds.css, specs/lab-ds.md); "light" is the Play Area in light mode —
- * the same components and behaviour with only the colours changed
+ * the same components and behaviour restyled for a white ground: white
+ * surfaces on solid hairlines, plus a few radius and type-size changes
  * (src/light-ds.css, generated from index.css by scripts/light-ds). The choice
  * is a `data-ds` attribute on <html> that src/skillcat-ds.css, src/lab-ds.css
  * and src/light-ds.css key off, plus this store for the few places markup has

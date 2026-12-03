@@ -7,12 +7,14 @@ import { completionsStore } from "./completions";
 //
 // An Award is earned when a user completes the linked Certification. Each Award
 // has shared metadata (Merit Tier + the per-user QR / Unique Number minted on
-// issuance) and up to two visual appearances — a Card and/or a Certificate —
-// each rendered from an Award Design Template.
+// issuance) and up to two visual appearances — a Card and/or a Certificate.
 //
-// An Award Design Template is a reusable visual (background image + positioned
-// dynamic fields). One template can back many Awards, as a Card or a
-// Certificate. Editing a template updates every Award that uses it.
+// The Card is ONE fixed SkillCat design for every Award (2026-12-03): the
+// app animates it in Rive, which can fill in text but not swap layouts, so an
+// Award only says whether it has the Card. The Certificate is rendered from an
+// Award Design Template — a reusable visual (background image + positioned
+// dynamic fields). One template can back many Awards; editing it updates every
+// Award that uses it.
 //
 // This prototype models the admin data only. The dynamic-field positioning
 // editor and the public verification page are out of scope here.
@@ -39,8 +41,8 @@ export type Award = {
   /** The Certification that triggers this Award. One Award per Certification. */
   certificationId: string;
   meritTier: MeritTier;
-  /** Template backing the Card appearance. Every Award should have a Card. */
-  cardTemplateId?: string;
+  /** Shows the fixed SkillCat Default Card Design. A new Award starts without. */
+  hasCard: boolean;
   /** Template backing the Certificate appearance. Optional. */
   certificateTemplateId?: string;
   status: AwardStatus;
@@ -111,7 +113,6 @@ const A = (
   id: string,
   certificationId: string,
   meritTier: MeritTier,
-  cardTemplateId: string | undefined,
   certificateTemplateId: string | undefined,
   holders: number,
   dateCreated: string,
@@ -121,7 +122,7 @@ const A = (
   id,
   certificationId,
   meritTier,
-  cardTemplateId,
+  hasCard: true,
   certificateTemplateId,
   status: "Active",
   createdBy: "SkillCat",
@@ -132,23 +133,23 @@ const A = (
 });
 
 export const awards: Award[] = [
-  A("AW-101", "C-0421", "Platinum", "DT-01", "DT-02", 4821, "Jan 16, 2026", "Apr 26, 2026"), // EPA 608 Universal
-  A("AW-102", "C-0410", "Gold", "DT-03", "DT-05", 2210, "Feb 14, 2024", "Apr 14, 2026"),      // NATE Ready-to-Work
-  A("AW-103", "C-0341", "Gold", "DT-03", "DT-04", 6904, "Sep 04, 2023", "Apr 02, 2026"),      // OSHA 10
-  A("AW-104", "C-0420", "Silver", "DT-01", undefined, 1530, "Jan 16, 2026", "Apr 26, 2026"),  // EPA 608 Type I
-  A("AW-105", "C-0419", "Silver", "DT-01", undefined, 1422, "Jan 16, 2026", "Apr 26, 2026"),  // EPA 608 Type II
-  A("AW-106", "C-0418", "Silver", "DT-01", undefined, 998, "Jan 16, 2026", "Apr 26, 2026"),   // EPA 608 Type III
-  A("AW-107", "C-0398", "Gold", "DT-03", "DT-04", 1187, "Jan 10, 2024", "Mar 30, 2026"),      // HVAC JobReady
-  A("AW-108", "C-0376", "Bronze", "DT-03", undefined, 742, "Nov 16, 2023", "Feb 22, 2026"),   // Brazing Fundamentals
-  A("AW-109", "C-0322", "Gold", "DT-03", "DT-04", 533, "Jul 22, 2023", "Dec 04, 2025"),       // Plumbing Apprentice Year 1
-  A("AW-110", "C-0242", "Silver", "DT-03", "DT-04", 401, "Jan 20, 2023", "Sep 12, 2025"),     // Solar PV Installer Basics
-  A("AW-111", "C-0221", "Gold", "DT-03", "DT-04", 188, "Dec 03, 2022", "Aug 21, 2025"),       // Welding Inspector Prep
-  A("AW-112", "C-0405", "Bronze", "DT-03", undefined, 612, "Jan 22, 2024", "Apr 02, 2026"),   // Refrigerant Safety Bundle
+  A("AW-101", "C-0421", "Platinum", "DT-02", 4821, "Jan 16, 2026", "Apr 26, 2026"), // EPA 608 Universal
+  A("AW-102", "C-0410", "Gold", "DT-05", 2210, "Feb 14, 2024", "Apr 14, 2026"),      // NATE Ready-to-Work
+  A("AW-103", "C-0341", "Gold", "DT-04", 6904, "Sep 04, 2023", "Apr 02, 2026"),      // OSHA 10
+  A("AW-104", "C-0420", "Silver", undefined, 1530, "Jan 16, 2026", "Apr 26, 2026"),  // EPA 608 Type I
+  A("AW-105", "C-0419", "Silver", undefined, 1422, "Jan 16, 2026", "Apr 26, 2026"),  // EPA 608 Type II
+  A("AW-106", "C-0418", "Silver", undefined, 998, "Jan 16, 2026", "Apr 26, 2026"),   // EPA 608 Type III
+  A("AW-107", "C-0398", "Gold", "DT-04", 1187, "Jan 10, 2024", "Mar 30, 2026"),      // HVAC JobReady
+  A("AW-108", "C-0376", "Bronze", undefined, 742, "Nov 16, 2023", "Feb 22, 2026"),   // Brazing Fundamentals
+  A("AW-109", "C-0322", "Gold", "DT-04", 533, "Jul 22, 2023", "Dec 04, 2025"),       // Plumbing Apprentice Year 1
+  A("AW-110", "C-0242", "Silver", "DT-04", 401, "Jan 20, 2023", "Sep 12, 2025"),     // Solar PV Installer Basics
+  A("AW-111", "C-0221", "Gold", "DT-04", 188, "Dec 03, 2022", "Aug 21, 2025"),       // Welding Inspector Prep
+  A("AW-112", "C-0405", "Bronze", undefined, 612, "Jan 22, 2024", "Apr 02, 2026"),   // Refrigerant Safety Bundle
   // Confined Space Entry's Award — the one setup step it has done (its
   // Certification is still mid-setup, see data/certifications.ts).
-  A("AW-114", "C-0624", "Bronze", "DT-03", undefined, 0, seedDaysAgo(9), seedDaysAgo(9)),
+  A("AW-114", "C-0624", "Bronze", undefined, 0, seedDaysAgo(9), seedDaysAgo(9)),
   // Archived Award — its Certification is archived; existing holders keep it.
-  A("AW-113", "C-0265", "Bronze", "DT-03", undefined, 96, "Mar 12, 2023", "Oct 08, 2025", { status: "Archived" }),
+  A("AW-113", "C-0265", "Bronze", undefined, 96, "Mar 12, 2023", "Oct 08, 2025", { status: "Archived" }),
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -173,32 +174,26 @@ export function templateById(
   return id ? list.find((t) => t.id === id) : undefined;
 }
 
-/** Awards referencing a template — as a Card or a Certificate. */
+/** Awards whose Certificate uses a template. The Card is fixed, so only
+ *  Certificates reference templates. */
 export function awardsUsingTemplate(
   templateId: string,
   list: Award[] = awards,
 ): Award[] {
-  return list.filter(
-    (a) => a.cardTemplateId === templateId || a.certificateTemplateId === templateId,
-  );
+  return list.filter((a) => a.certificateTemplateId === templateId);
 }
 
-/** How many appearances reference a template (a single Award may count twice). */
+/** How many Awards use a template. */
 export function templateUsageCount(
   templateId: string,
   list: Award[] = awards,
 ): number {
-  let n = 0;
-  for (const a of list) {
-    if (a.cardTemplateId === templateId) n++;
-    if (a.certificateTemplateId === templateId) n++;
-  }
-  return n;
+  return awardsUsingTemplate(templateId, list).length;
 }
 
 /** Short summary of an Award's appearances, e.g. "Card + Certificate". */
 export function appearanceSummary(award: Award): string {
-  const hasCard = !!award.cardTemplateId;
+  const hasCard = award.hasCard;
   const hasCert = !!award.certificateTemplateId;
   if (hasCard && hasCert) return "Card + Certificate";
   if (hasCard) return "Card only";

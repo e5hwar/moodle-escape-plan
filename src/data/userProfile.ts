@@ -56,7 +56,8 @@ export type AwardRecord = {
   meritTier: MeritTier;
   awardNumber: string;
   dateAwarded: string;
-  /** Every Award has a Card; only some have a Certificate. */
+  /** Shows the fixed SkillCat Card. "No Card" is the default, so some don't. */
+  hasCard: boolean;
   hasCertificate: boolean;
 };
 
@@ -336,7 +337,9 @@ function ownProfile(user: User): UserProfile {
       meritTier: pick(MERIT_TIERS, h + i * 7),
       awardNumber: awardNumber(h + i * 101),
       dateAwarded: daysAgo(30 + ((h + i * 53) % 300)),
-      // Every Award has a Card; EPA is card-only, Job-Ready always has a Certificate.
+      // EPA is card-only, Job-Ready always has a Certificate; a few
+      // Certificate-only Awards show the "No Card" case.
+      hasCard: isEpa || !isJobReady || (h + i) % 3 !== 0,
       hasCertificate: isEpa ? false : isJobReady ? true : (h + i) % 2 === 0,
     });
   }
@@ -485,6 +488,7 @@ function ownProfile(user: User): UserProfile {
           meritTier: pick(MERIT_TIERS, k),
           awardNumber: awardNumber(k),
           dateAwarded: ov.on,
+          hasCard: true,
           hasCertificate: !/EPA/.test(ov.certName) && k % 2 === 0,
         });
       }
