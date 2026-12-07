@@ -47,16 +47,17 @@ export type AwardDesignTemplate = {
  * 2026-12-07: only these, under these names). Each can be
  * placed once. Position is the field's centre as a fraction of the background
  * (0–1), so a layout survives a replaced image of another size; `size` is in
- * px at a 1000px-wide Certificate (the QR Code's is its side). The font
- * family is fixed. */
+ * px at a 1000px-wide Certificate (the QR Code's is its side). */
 export type CertFieldKey = "name" | "certificate" | "earnedDate" | "awardNumber" | "qrCode";
 
 export type CertField = {
   key: CertFieldKey;
   x: number;
   y: number;
+  /** Text: one of `CERT_SIZES`. QR Code: its side, dragged within `CERT_QR_SIZE`. */
   size: number;
-  bold: boolean;
+  /** One of `CERT_WEIGHTS`. The QR Code ignores it. */
+  weight: CertWeight;
   italic: boolean;
   underline: boolean;
   /** "#RRGGBB" */
@@ -65,26 +66,42 @@ export type CertField = {
   font: string;
 };
 
-/** The fonts a text field can use (user, 2026-12-07 — the list is a stand-in
- *  until the real one is decided). Loaded from Google Fonts by the builder. */
-export const CERT_FONTS = [
-  "Fira Sans",
-  "Playfair Display",
-  "Cormorant Garamond",
-  "Libre Baskerville",
-  "Montserrat",
-  "Great Vibes",
-] as const;
+/** The fonts a text field can use: the design system's two (user,
+ *  2026-12-07 — only Fira Sans and IBM Plex Mono). */
+export const CERT_FONTS = ["Fira Sans", "IBM Plex Mono"] as const;
 
-/** The fixed colours of the field colour picker: a neutral row and a brand
- *  row. Any other colour is typed as a hex code. */
-export const CERT_COLORS: string[][] = [
-  ["#000000", "#1A1A1A", "#333333", "#595959", "#7A7A7A", "#A8A8A8", "#D9D9D9", "#EDEDED", "#F5F0E6", "#FFFFFF"],
-  ["#8A3114", "#F05523", "#B08D57", "#C9A227", "#2E7D32", "#0E3A3A", "#1C2740", "#2457C5", "#6B3FA0", "#A61B29"],
+/** The weights both fonts share (Fira Sans also has ExtraBold and Black;
+ *  IBM Plex Mono stops at Bold), so a font switch never loses the weight. */
+export const CERT_WEIGHTS = [
+  { value: 100, label: "Thin" },
+  { value: 200, label: "ExtraLight" },
+  { value: 300, label: "Light" },
+  { value: 400, label: "Regular" },
+  { value: 500, label: "Medium" },
+  { value: 600, label: "SemiBold" },
+  { value: 700, label: "Bold" },
+] as const;
+export type CertWeight = (typeof CERT_WEIGHTS)[number]["value"];
+
+/** The Size dropdown's options, px at a 1000px-wide Certificate. */
+export const CERT_SIZES = [8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 56, 64, 72, 96] as const;
+/** The QR Code is resized by dragging its corners (user, 2026-12-07), its
+ *  side kept within these bounds, same units. */
+export const CERT_QR_SIZE = { min: 48, max: 240 } as const;
+
+/** The fixed colours of the field colour picker: every SkillCat colour at
+ *  100% opacity (Figma SkillCat-UI 18192:36, plus the Course mode accents),
+ *  one per hex — 16 neutrals, then the colours. Any other colour is typed as
+ *  a hex code. */
+export const CERT_COLORS: string[] = [
+  "#000000", "#0D0D0D", "#1B1B1B", "#1D1D1D", "#222222", "#2E2E2E", "#363535", "#404040",
+  "#484848", "#737373", "#7A7A7A", "#8A8A8A", "#A8A8A8", "#D9D9D9", "#FCFCFC", "#FFFFFF",
+  "#8A3114", "#F05523", "#F8754B", "#FF1F17", "#FF1F31", "#29B673", "#14B867", "#FFC524",
+  "#9D88FF", "#6944FF", "#1E90FF",
 ];
 
 export const CERT_FIELDS: { key: CertFieldKey; label: string; sample: string; size: number }[] = [
-  { key: "name", label: "User’s Name", sample: "Jordan Rivera", size: 44 },
+  { key: "name", label: "User’s Name", sample: "Jordan Rivera", size: 48 },
   { key: "certificate", label: "Certification Name", sample: "EPA 608 Universal", size: 28 },
   { key: "earnedDate", label: "Date of Completion", sample: "Dec 7, 2026", size: 16 },
   { key: "awardNumber", label: "Award Number", sample: "SC-AWD-004218", size: 14 },
@@ -94,13 +111,13 @@ export const CERT_FIELDS: { key: CertFieldKey; label: string; sample: string; si
 export const certFieldMeta = (key: CertFieldKey) => CERT_FIELDS.find((f) => f.key === key)!;
 
 /** A new field: centred, at its default size, plain. */
-export function newCertField(key: CertFieldKey, color = "#1A1A1A"): CertField {
+export function newCertField(key: CertFieldKey, color = "#1B1B1B"): CertField {
   return {
     key,
     x: 0.5,
     y: 0.5,
     size: certFieldMeta(key).size,
-    bold: false,
+    weight: 400,
     italic: false,
     underline: false,
     color,
@@ -117,7 +134,7 @@ export function defaultCertFields(): CertField[] {
     ...extra,
   });
   return [
-    f("name", 0.5, 0.42, { bold: true }),
+    f("name", 0.5, 0.42, { weight: 700 }),
     f("certificate", 0.5, 0.56),
     f("earnedDate", 0.25, 0.8),
     f("awardNumber", 0.5, 0.8),

@@ -4,6 +4,9 @@ import {
   CERT_COLORS,
   CERT_FIELDS,
   CERT_FONTS,
+  CERT_QR_SIZE,
+  CERT_SIZES,
+  CERT_WEIGHTS,
   certFieldMeta,
   defaultCertFields,
   newCertField,
@@ -17,19 +20,15 @@ import { LimitedInput } from "./LimitedInput";
 import { LimitError } from "./CharCount";
 import { NO_CHANGES_TIP, PrmModal } from "./PrmModal";
 import { RowMenu } from "./RowMenu";
+import { Dropdown } from "./Dropdown";
 import { useLeaveGuard } from "./LeaveGuard";
 import { WizardKeyHint, useWizardEnterShortcut } from "./wizardKeys";
 import {
   AddIcon,
-  BoldIcon,
-  CheckIcon,
   ImageIcon,
   ItalicIcon,
-  KeyShiftIcon,
   RowKebabIcon,
   RteCaretIcon,
-  StepperMinusIcon,
-  StepperPlusIcon,
   UnderlineIcon,
 } from "./icons";
 import "../cert-builder.css";
@@ -47,18 +46,20 @@ import "../cert-builder.css";
 const DEFAULT_ASPECT = 1.414;
 /** Snap to the horizontal centre within this many screen px. */
 const SNAP_PX = 6;
-const SIZE_LIMITS = { text: [8, 120], qr: [40, 240] } as const;
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const HEX = /^#[0-9a-f]{6}$/i;
 
+const WEIGHT_AXIS = [100, 200, 300, 400, 500, 600, 700];
 const FONTS_HREF =
-  "https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700" +
-  "&family=Cormorant+Garamond:ital,wght@0,400;0,700;1,400;1,700" +
-  "&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400" +
-  "&family=Montserrat:ital,wght@0,400;0,700;1,400;1,700&family=Great+Vibes&display=swap";
+  "https://fonts.googleapis.com/css2?" +
+  ["Fira+Sans", "IBM+Plex+Mono"]
+    .map((f) => `family=${f}:ital,wght@${[0, 1].flatMap((i) => WEIGHT_AXIS.map((w) => `${i},${w}`)).join(";")}`)
+    .join("&") +
+  "&display=swap";
 
-/** The certificate fonts, loaded once on first use (Fira Sans is the app's). */
+/** Every weight and italic of the two certificate fonts, loaded once on
+ *  first use (the app itself only loads the weights its UI uses). */
 function useCertFonts() {
   useEffect(() => {
     if (document.getElementById("cert-fonts")) return;
@@ -72,7 +73,7 @@ function useCertFonts() {
 
 const fontStack = (font: string | undefined) => {
   const f = font ?? CERT_FONTS[0];
-  return `"${f}", ${f === "Great Vibes" ? "cursive" : /Sans|Montserrat/.test(f) ? "sans-serif" : "serif"}`;
+  return `"${f}", ${f === "IBM Plex Mono" ? "monospace" : "sans-serif"}`;
 };
 
 function stampDate(d = new Date()) {
@@ -158,12 +159,10 @@ export function CertTemplateBuilder({
   const [guide, setGuide] = useState(false);
   const [addMenu, setAddMenu] = useState<DOMRect | null>(null);
   const [moreMenu, setMoreMenu] = useState<DOMRect | null>(null);
-  const [fontMenu, setFontMenu] = useState<DOMRect | null>(null);
   const [colorPop, setColorPop] = useState<DOMRect | null>(null);
   useCertFonts();
   // A popover belongs to the field it opened on.
   useEffect(() => {
-    setFontMenu(null);
     setColorPop(null);
     setMoreMenu(null);
   }, [selected]);
@@ -246,6 +245,42 @@ export function CertTemplateBuilder({
     window.addEventListener("pointerup", up);
   }
 
+  /* ── Resize: the QR Code's corner handles. The opposite corner stays put. ── */
+  function startResize(e: ReactPointerEvent, key: CertFieldKey, dirX: 1 | -1, dirY: 1 | -1) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const el = fieldEls.current[key];
+    const canvas = el?.parentElement;
+    if (!el || !canvas) return;
+    const r = el.getBoundingClientRect();
+    const c = canvas.getBoundingClientRect();
+    const pad = r.width - (fields.find((x) => x.key === key)?.size ?? 0) * scale;
+    const ox = r.left + r.width / 2 - (dirX * r.width) / 2;
+    const oy = r.top + r.height / 2 - (dirY * r.height) / 2;
+    setDragging(true);
+    const move = (ev: PointerEvent) => {
+      const { W } = sizeRef.current;
+      if (!W) return;
+      const s = W / 1000;
+      const side = Math.max(dirX * (ev.clientX - ox), dirY * (ev.clientY - oy)) - pad;
+      const size = Math.round(clamp(side / s, CERT_QR_SIZE.min, CERT_QR_SIZE.max));
+      const half = (size * s + pad) / 2;
+      update(key, {
+        size,
+        x: clamp((ox + dirX * half - c.left) / c.width, 0, 1),
+        y: clamp((oy + dirY * half - c.top) / c.height, 0, 1),
+      });
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      setDragging(false);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }
+
   function onFieldKey(e: React.KeyboardEvent, f: CertField) {
     const step = e.shiftKey ? 10 : 1;
     const d: Record<string, [number, number]> = {
@@ -319,8 +354,6 @@ export function CertTemplateBuilder({
     });
   }
 
-  const [lo, hi] = sel?.key === "qrCode" ? SIZE_LIMITS.qr : SIZE_LIMITS.text;
-
   return (
     <div className="cb-page">
       <div className="tasks cb-main">
@@ -332,21 +365,7 @@ export function CertTemplateBuilder({
         <header className="tasks-header">
           <div className="rvc-pagehead">
             <h1 className="tasks-title">{t(editing ? "Edit Design Template" : "Create Design Template")}</h1>
-            <div className="tasks-subtitle cb-subtitle">
-              {t("Drag a field to move it, or nudge it with")}
-              <span className="cta-kbd-group" aria-label="the arrow keys">
-                {["←", "↑", "↓", "→"].map((a) => (
-                  <span key={a} className="cta-kbd" aria-hidden>
-                    {a}
-                  </span>
-                ))}
-              </span>
-              {t(". Hold")}
-              <span className="cta-kbd" aria-label="Shift">
-                <KeyShiftIcon />
-              </span>
-              {t("to move 10px.")}
-            </div>
+            <div className="tasks-subtitle">{t("Drag a field to move it, or use the arrow keys.")}</div>
           </div>
           <div className="tasks-header-actions">
             <button className="cta-quiet" onClick={() => fileRef.current?.click()}>
@@ -414,7 +433,7 @@ export function CertTemplateBuilder({
                       color: f.color,
                       fontFamily: fontStack(f.font),
                       fontSize: f.size * scale,
-                      fontWeight: f.bold ? 700 : 400,
+                      fontWeight: f.weight,
                       fontStyle: f.italic ? "italic" : "normal",
                       textDecoration: f.underline ? "underline" : "none",
                     }}
@@ -423,6 +442,23 @@ export function CertTemplateBuilder({
                     onKeyDown={(e) => onFieldKey(e, f)}
                   >
                     {f.key === "qrCode" ? <QrGlyph size={f.size * scale} color={f.color} /> : meta.sample}
+                    {f.key === "qrCode" &&
+                      isSel &&
+                      (
+                        [
+                          [-1, -1, "nw"],
+                          [1, -1, "ne"],
+                          [-1, 1, "sw"],
+                          [1, 1, "se"],
+                        ] as const
+                      ).map(([dx, dy, corner]) => (
+                        <span
+                          key={corner}
+                          className={`cb-handle cb-handle--${corner}`}
+                          aria-hidden
+                          onPointerDown={(e) => startResize(e, f.key, dx, dy)}
+                        />
+                      ))}
                   </div>
                 );
               })}
@@ -436,6 +472,7 @@ export function CertTemplateBuilder({
 
             {sel && !dragging && (
               <div
+                key={sel.key}
                 ref={barRef}
                 className="rte-toolbar cb-toolbar"
                 role="toolbar"
@@ -445,24 +482,30 @@ export function CertTemplateBuilder({
               >
                 {sel.key !== "qrCode" && (
                   <div className="rte-group">
-                    <button
-                      type="button"
-                      className={`rte-heading cb-font${fontMenu ? " is-open" : ""}`}
-                      aria-label="Font"
-                      aria-haspopup="listbox"
-                      aria-expanded={!!fontMenu}
-                      onClick={(e) => setFontMenu(fontMenu ? null : e.currentTarget.getBoundingClientRect())}
-                    >
-                      <span className="rte-heading-label">{sel.font ?? CERT_FONTS[0]}</span>
-                      <RteCaretIcon />
-                    </button>
+                    <PickDropdown
+                      label="Font"
+                      value={sel.font ?? CERT_FONTS[0]}
+                      options={CERT_FONTS.map((f) => ({ value: f, label: f }))}
+                      onPick={(font) => update(sel.key, { font })}
+                    />
+                    <PickDropdown
+                      label="Weight"
+                      value={String(sel.weight)}
+                      options={CERT_WEIGHTS.map((w) => ({ value: String(w.value), label: w.label }))}
+                      onPick={(v) => update(sel.key, { weight: Number(v) as CertField["weight"] })}
+                    />
+                    <PickDropdown
+                      label="Size"
+                      value={String(sel.size)}
+                      options={CERT_SIZES.map((n) => ({ value: String(n), label: String(n) }))}
+                      onPick={(v) => update(sel.key, { size: Number(v) })}
+                    />
                   </div>
                 )}
                 {sel.key !== "qrCode" && (
                   <div className="rte-group">
                     {(
                       [
-                        ["bold", "Bold", <BoldIcon key="b" />],
                         ["italic", "Italic", <ItalicIcon key="i" />],
                         ["underline", "Underline", <UnderlineIcon key="u" />],
                       ] as const
@@ -481,40 +524,6 @@ export function CertTemplateBuilder({
                     ))}
                   </div>
                 )}
-                <div className="rte-group">
-                  <button
-                    type="button"
-                    className="rte-btn"
-                    aria-label="Smaller"
-                    title="Smaller"
-                    disabled={sel.size <= lo}
-                    onClick={() => update(sel.key, { size: clamp(sel.size - 1, lo, hi) })}
-                  >
-                    <StepperMinusIcon />
-                  </button>
-                  <input
-                    className="cb-size"
-                    type="number"
-                    min={lo}
-                    max={hi}
-                    aria-label="Size"
-                    value={sel.size}
-                    onChange={(e) => {
-                      const n = parseInt(e.target.value, 10);
-                      if (Number.isFinite(n)) update(sel.key, { size: clamp(n, lo, hi) });
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="rte-btn"
-                    aria-label="Larger"
-                    title="Larger"
-                    disabled={sel.size >= hi}
-                    onClick={() => update(sel.key, { size: clamp(sel.size + 1, lo, hi) })}
-                  >
-                    <StepperPlusIcon />
-                  </button>
-                </div>
                 <div className="rte-group">
                   <button
                     type="button"
@@ -596,15 +605,6 @@ export function CertTemplateBuilder({
         />
       )}
 
-      {fontMenu && sel && (
-        <FontMenu
-          rect={fontMenu}
-          value={sel.font ?? CERT_FONTS[0]}
-          onPick={(font) => update(sel.key, { font })}
-          onClose={() => setFontMenu(null)}
-        />
-      )}
-
       {colorPop && sel && (
         <ColorPopover
           rect={colorPop}
@@ -667,43 +667,66 @@ function usePopover(rect: DOMRect, onClose: () => void) {
   return { ref, style };
 }
 
-function FontMenu({
-  rect,
+/* Font, Weight and Size: the rich-text toolbar's block-format picker as it is
+   (RteToolbar) — the `.rte-heading` trigger opening the reduced-size dropdown
+   menu (Figma 640:1005, `.rte-para-menu`): plain rows, the current one
+   SemiBold, no check (user, 2026-12-07: keep the DS). */
+function PickDropdown({
+  label,
   value,
+  options,
   onPick,
-  onClose,
 }: {
-  rect: DOMRect;
+  label: string;
   value: string;
-  onPick: (font: string) => void;
-  onClose: () => void;
+  options: { value: string; label: string }[];
+  onPick: (value: string) => void;
 }) {
-  const { ref, style } = usePopover(rect, onClose);
+  const shown = options.find((o) => o.value === value)?.label ?? value;
   return (
-    <div ref={ref} className="u-menu cb-font-menu" role="listbox" aria-label="Font" style={style}>
-      {CERT_FONTS.map((f) => (
+    <Dropdown
+      overlay
+      width="auto"
+      offsetX={-13}
+      panelClass="rte-para-menu"
+      trigger={({ open, toggle }) => (
         <button
-          key={f}
-          role="option"
-          aria-selected={f === value}
-          className={`u-menu-item${f === value ? " is-current" : ""}`}
-          style={{ fontFamily: fontStack(f) }}
-          onClick={() => {
-            onPick(f);
-            onClose();
-          }}
+          type="button"
+          className="rte-heading cb-font"
+          aria-label={`${label}: ${shown}`}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          onClick={toggle}
         >
-          <span className="cb-font-name">{f}</span>
-          <span className="cb-font-check" aria-hidden>
-            {f === value && <CheckIcon />}
-          </span>
+          <span className="rte-heading-label">{shown}</span>
+          <RteCaretIcon />
         </button>
-      ))}
-    </div>
+      )}
+    >
+      {({ close }) => (
+        <div className="dropdown-list" role="listbox" aria-label={label}>
+          {options.map((o) => (
+            <button
+              type="button"
+              key={o.value}
+              role="option"
+              aria-selected={o.value === value}
+              className={`dropdown-item${o.value === value ? " is-current" : ""}`}
+              onClick={() => {
+                onPick(o.value);
+                close();
+              }}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </Dropdown>
   );
 }
 
-/* Colour: fixed presets plus a hex field — no system picker (user,
+/* Colour: the SkillCat colours (hover shows each hex) plus a hex field — no system picker (user,
    2026-12-07: it isn't dark, and the full drag-to-pick palette isn't needed). */
 function ColorPopover({
   rect,
@@ -727,24 +750,22 @@ function ColorPopover({
   return (
     <div ref={ref} className="u-menu cb-color-pop" role="dialog" aria-label="Colour" style={style}>
       <div className="cb-swatches">
-        {CERT_COLORS.map((row, i) => (
-          <div key={i} className="cb-swatch-row">
-            {row.map((c) => {
-              const on = c.toUpperCase() === value.toUpperCase();
-              return (
-                <button
-                  key={c}
-                  type="button"
-                  className={`cb-preset${on ? " is-current" : ""}`}
-                  style={{ background: c }}
-                  aria-label={c}
-                  aria-pressed={on}
-                  onClick={() => onChange(c)}
-                />
-              );
-            })}
-          </div>
-        ))}
+        {CERT_COLORS.map((c) => {
+          const on = c.toUpperCase() === value.toUpperCase();
+          return (
+            <button
+              key={c}
+              type="button"
+              className={`cb-preset${on ? " is-current" : ""}`}
+              style={{ background: c }}
+              aria-label={c}
+              data-tip={c}
+              data-tip-place="above"
+              aria-pressed={on}
+              onClick={() => onChange(c)}
+            />
+          );
+        })}
       </div>
       <div className="cb-hex-row">
         <span className="cb-dot cb-dot--lg" style={{ background: value }} />
