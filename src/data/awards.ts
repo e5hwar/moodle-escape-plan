@@ -34,7 +34,96 @@ export type AwardDesignTemplate = {
   createdBy: string;
   dateCreated: string;
   dateModified: string;
+  /** The uploaded background (an object URL in this prototype). Seeds have
+   *  none and draw `swatch` in its place. */
+  backgroundUrl?: string;
+  /** Where the Certificate's fields sit on the background. Seeds fall back to
+   *  `defaultCertFields()`. */
+  fields?: CertField[];
 };
+
+/* ─── Certificate Template Builder ───────────────────────────────────────────
+ * The five things an admin can place on a Certificate background (user,
+ * 2026-12-07: only these, under these names). Each can be
+ * placed once. Position is the field's centre as a fraction of the background
+ * (0–1), so a layout survives a replaced image of another size; `size` is in
+ * px at a 1000px-wide Certificate (the QR Code's is its side). The font
+ * family is fixed. */
+export type CertFieldKey = "name" | "certificate" | "earnedDate" | "awardNumber" | "qrCode";
+
+export type CertField = {
+  key: CertFieldKey;
+  x: number;
+  y: number;
+  size: number;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  /** "#RRGGBB" */
+  color: string;
+  /** One of `CERT_FONTS`. The QR Code ignores it. */
+  font: string;
+};
+
+/** The fonts a text field can use (user, 2026-12-07 — the list is a stand-in
+ *  until the real one is decided). Loaded from Google Fonts by the builder. */
+export const CERT_FONTS = [
+  "Fira Sans",
+  "Playfair Display",
+  "Cormorant Garamond",
+  "Libre Baskerville",
+  "Montserrat",
+  "Great Vibes",
+] as const;
+
+/** The fixed colours of the field colour picker: a neutral row and a brand
+ *  row. Any other colour is typed as a hex code. */
+export const CERT_COLORS: string[][] = [
+  ["#000000", "#1A1A1A", "#333333", "#595959", "#7A7A7A", "#A8A8A8", "#D9D9D9", "#EDEDED", "#F5F0E6", "#FFFFFF"],
+  ["#8A3114", "#F05523", "#B08D57", "#C9A227", "#2E7D32", "#0E3A3A", "#1C2740", "#2457C5", "#6B3FA0", "#A61B29"],
+];
+
+export const CERT_FIELDS: { key: CertFieldKey; label: string; sample: string; size: number }[] = [
+  { key: "name", label: "User’s Name", sample: "Jordan Rivera", size: 44 },
+  { key: "certificate", label: "Certification Name", sample: "EPA 608 Universal", size: 28 },
+  { key: "earnedDate", label: "Date of Completion", sample: "Dec 7, 2026", size: 16 },
+  { key: "awardNumber", label: "Award Number", sample: "SC-AWD-004218", size: 14 },
+  { key: "qrCode", label: "QR Code", sample: "", size: 96 },
+];
+
+export const certFieldMeta = (key: CertFieldKey) => CERT_FIELDS.find((f) => f.key === key)!;
+
+/** A new field: centred, at its default size, plain. */
+export function newCertField(key: CertFieldKey, color = "#1A1A1A"): CertField {
+  return {
+    key,
+    x: 0.5,
+    y: 0.5,
+    size: certFieldMeta(key).size,
+    bold: false,
+    italic: false,
+    underline: false,
+    color,
+    font: CERT_FONTS[0],
+  };
+}
+
+/** The layout a seed template opens with: light text on its dark swatch. */
+export function defaultCertFields(): CertField[] {
+  const f = (key: CertFieldKey, x: number, y: number, extra: Partial<CertField> = {}): CertField => ({
+    ...newCertField(key, "#F5F0E6"),
+    x,
+    y,
+    ...extra,
+  });
+  return [
+    f("name", 0.5, 0.42, { bold: true }),
+    f("certificate", 0.5, 0.56),
+    f("earnedDate", 0.25, 0.8),
+    f("awardNumber", 0.5, 0.8),
+    f("qrCode", 0.82, 0.78),
+  ];
+}
 
 export type Award = {
   id: string;

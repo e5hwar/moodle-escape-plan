@@ -24,7 +24,7 @@ import { RichDocField } from "./RichDocField";
 import { Stepper } from "./Stepper";
 import { PermissionsSection } from "./PermissionsPage";
 import { AwardTemplatesSection } from "./AwardTemplatesSection";
-import { PlaceholderPage } from "./PlaceholderPage";
+import { CertTemplateBuilder, UploadBackgroundModal } from "./CertTemplateBuilder";
 import { MultiSelect } from "./NewCompanyWizard";
 import { useCreateShortcut } from "../hooks/useCreateShortcut";
 import { useLeaveGuard } from "./LeaveGuard";
@@ -1992,8 +1992,12 @@ export function ProductConfigPage({
   /* Award Templates is a record list, not a settings form: it saves through its
      own pages and modals, so it keeps its state (and its Create CTA) here
      rather than under the page's Save Changes. */
+  /* Create opens the Upload Background modal over this tab ("new" with no
+     background yet); Continue swaps the page for the builder. */
   const [templateWizard, setTemplateWizard] = useState<
-    { kind: "new" } | { kind: "edit"; template: AwardDesignTemplate } | null
+    | { kind: "new"; background?: PickedImage }
+    | { kind: "edit"; template: AwardDesignTemplate }
+    | null
   >(null);
   const onTemplatesTab = tab === "award-templates";
   /* Award Templates' own delete confirm and row menu report up, so C
@@ -2004,15 +2008,27 @@ export function ProductConfigPage({
     onTemplatesTab && !templateWizard && !templatesModalOpen,
   );
 
-  /* Create / Edit Design Template aren't designed yet (user, 2026-10-13), so
-     both open a placeholder page; the crumb returns to this tab. */
-  if (templateWizard) {
+  /* The Certificate Template Builder (PRD-597): its own page under a crumb
+     back to this tab. */
+  const uploading = templateWizard?.kind === "new" && !templateWizard.background;
+  if (templateWizard && !uploading) {
+    const editing = templateWizard.kind === "edit" ? templateWizard.template : undefined;
+    const picked = templateWizard.kind === "new" ? templateWizard.background : undefined;
     return (
       <div className="main">
         <div className="workspace">
-          <PlaceholderPage
-            name={templateWizard.kind === "edit" ? "Edit Design Template" : "Create Design Template"}
-            crumb={{ label: "Product Config", onClick: () => setTemplateWizard(null) }}
+          <CertTemplateBuilder
+            template={editing}
+            background={picked ? { name: picked.name, url: picked.url } : undefined}
+            allTemplates={templates}
+            onCancel={() => setTemplateWizard(null)}
+            onSave={(saved) => {
+              setTemplates((prev) =>
+                editing ? prev.map((x) => (x.id === saved.id ? saved : x)) : [...prev, saved],
+              );
+              setTemplateWizard(null);
+              toast(editing ? "Template Saved" : "Template Created");
+            }}
           />
         </div>
       </div>
@@ -2274,6 +2290,12 @@ export function ProductConfigPage({
             setRemoving(null);
             toast(`${noun} Removed`);
           }}
+        />
+      )}
+      {uploading && (
+        <UploadBackgroundModal
+          onCancel={() => setTemplateWizard(null)}
+          onContinue={(background) => setTemplateWizard({ kind: "new", background })}
         />
       )}
       {toastNode}

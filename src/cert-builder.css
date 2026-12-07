@@ -1,0 +1,313 @@
+/* Certificate Template Builder (CertTemplateBuilder.tsx) — layout B: the
+   Certificate fills a well, the selected field carries a floating toolbar.
+   Built from existing parts: page header (.rvc-crumbs/.tasks-header), the
+   rich-text toolbar's groups and buttons, the .u-menu chrome for the
+   toolbar's floating shell, and the shared .wizard-footer. */
+
+.cb-page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cb-main {
+  min-height: 0;
+}
+
+.cb-main > .tasks-header {
+  margin-bottom: 24px;
+}
+
+/* The well: the soft 10% panel wash the review console's media sits on. The
+   Certificate is centred inside its 32px inset. */
+.cb-well {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: rgba(122, 122, 122, 0.1);
+  padding: 32px;
+  box-sizing: border-box;
+  /* contentRect excludes padding, which is what the fit needs. */
+}
+
+.cb-stage {
+  position: relative;
+  flex: none;
+}
+
+.cb-canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 2px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  user-select: none;
+}
+
+.cb-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+/* A placed field: centred on its point, dashed so it reads as movable, the
+   move cursor on hover. Selected = solid accent edge. */
+.cb-field {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  line-height: 1.2;
+  padding: 2px 6px;
+  font-family: var(--font-sans);
+  cursor: move;
+  outline: 1px dashed rgba(122, 122, 122, 0.6);
+  outline-offset: 0;
+  border-radius: 2px;
+  touch-action: none;
+}
+
+.cb-field:hover {
+  outline-color: #a8a8a8;
+}
+
+.cb-field.is-selected,
+.cb-field:focus-visible {
+  outline: 1px solid #f05523;
+}
+
+.cb-field--qr {
+  padding: 2px;
+  line-height: 0;
+}
+
+/* Snap-to-centre guide while dragging. */
+.cb-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: #f05523;
+  pointer-events: none;
+}
+
+.cb-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* On the .u-menu chrome, so it reads on a light or dark image alike. */
+.cb-empty-pill {
+  padding: 8px 12px;
+  border: 0.5px solid #404040;
+  border-radius: 8px;
+  background:
+    linear-gradient(rgba(115, 115, 115, 0.15), rgba(115, 115, 115, 0.15)),
+    #0d0d0d;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* The floating toolbar: the rich-text toolbar's groups on the .u-menu shell. */
+.rte-toolbar.cb-toolbar {
+  position: absolute;
+  z-index: 20;
+  flex-wrap: nowrap;
+  padding: 8px 4px;
+  border: 0.5px solid #404040;
+  border-radius: 8px;
+  background:
+    linear-gradient(rgba(115, 115, 115, 0.15), rgba(115, 115, 115, 0.15)),
+    #0d0d0d;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+}
+
+.cb-toolbar .rte-group {
+  height: 24px;
+}
+
+.cb-toolbar .rte-btn:disabled {
+  color: #404040;
+  cursor: not-allowed;
+}
+
+.cb-size {
+  width: 32px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  text-align: center;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.cb-size::-webkit-outer-spin-button,
+.cb-size::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.cb-size:focus {
+  outline: none;
+  border-radius: 4px;
+  background: rgba(115, 115, 115, 0.2);
+}
+
+.cb-hash {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12px;
+  color: #7a7a7a;
+}
+
+.cb-hex {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12px;
+}
+
+.cb-hex:focus {
+  outline: none;
+  border-radius: 4px;
+  background: rgba(115, 115, 115, 0.2);
+}
+
+/* Subtitle: the arrow-key hint, with the shared keycaps. */
+.cb-subtitle {
+  flex-wrap: wrap;
+}
+
+/* Font: the rich-text toolbar's block-format trigger. */
+.cb-font {
+  height: 22px;
+  padding: 0 4px;
+}
+.cb-font.is-open,
+.cb-color-btn.is-open {
+  background: rgba(115, 115, 115, 0.2);
+  color: #fff;
+}
+
+.cb-color-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 4px;
+  color: #a8a8a8;
+}
+.cb-color-btn:hover {
+  color: #fff;
+}
+
+.cb-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 0.5px solid #7a7a7a;
+  box-sizing: border-box;
+  flex: none;
+}
+.cb-dot--lg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Font menu: each font named in its own face, a check on the current one. */
+.cb-font-menu .u-menu-item {
+  justify-content: space-between;
+  gap: 24px;
+  min-width: 200px;
+}
+.cb-font-menu .u-menu-item.is-current {
+  background: rgba(115, 115, 115, 0.1);
+}
+.cb-font-menu .u-menu-item[style*="Great Vibes"] {
+  font-size: 22px;
+}
+.cb-font-check {
+  display: inline-flex;
+  width: 12px;
+  color: #fff;
+}
+
+/* Colour popover: preset dots over a hex field. */
+.u-menu.cb-color-pop {
+  padding: 12px;
+  gap: 12px;
+}
+.cb-swatches {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cb-swatch-row {
+  display: flex;
+  gap: 6px;
+}
+.cb-preset {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 0.5px solid rgba(122, 122, 122, 0.6);
+  box-sizing: border-box;
+}
+.cb-preset:hover {
+  box-shadow: 0 0 0 2px #0d0d0d, 0 0 0 3px #7a7a7a;
+}
+.cb-preset.is-current {
+  box-shadow: 0 0 0 2px #0d0d0d, 0 0 0 3px #fff;
+}
+.cb-hex-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 0.5px solid #404040;
+}
+.cb-hex-field {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid #404040;
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+.cb-hex-field:focus-within {
+  border-color: var(--field-focus, #fff);
+}
+.cb-hex:focus {
+  background: transparent;
+}
