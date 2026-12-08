@@ -64,6 +64,8 @@ export type CertField = {
   color: string;
   /** One of `CERT_FONTS`. The QR Code ignores it. */
   font: string;
+  /** Date of Completion only: how the date prints. Unset = "long". */
+  dateFormat?: CertDateFormat;
 };
 
 /** The fonts a text field can use: the design system's two (user,
@@ -99,6 +101,24 @@ export const CERT_COLORS: string[] = [
   "#8A3114", "#F05523", "#F8754B", "#FF1F17", "#FF1F31", "#29B673", "#14B867", "#FFC524",
   "#9D88FF", "#6944FF", "#1E90FF",
 ];
+
+/** Date of Completion's formats (engineering, 2026-12-08). Each option is
+ *  labelled by how the sample date prints in it; the first, long, is the
+ *  default (2026-12-08). */
+export const CERT_DATE_FORMATS = [
+  { value: "long", label: "December 7, 2026" },
+  { value: "short", label: "Dec 7, 2026" },
+  { value: "numeric", label: "12/07/2026" },
+  { value: "iso", label: "2026-12-07" },
+] as const;
+export type CertDateFormat = (typeof CERT_DATE_FORMATS)[number]["value"];
+
+/** The text a field shows on the canvas: its sample, with the Date of
+ *  Completion printed in its chosen format. */
+export const certFieldText = (f: Pick<CertField, "key" | "dateFormat">) =>
+  f.key === "earnedDate"
+    ? CERT_DATE_FORMATS.find((d) => d.value === (f.dateFormat ?? "long"))!.label
+    : certFieldMeta(f.key).sample;
 
 export const CERT_FIELDS: { key: CertFieldKey; label: string; sample: string; size: number }[] = [
   { key: "name", label: "User’s Name", sample: "Jordan Rivera", size: 48 },

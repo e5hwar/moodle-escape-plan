@@ -3,14 +3,17 @@ import { useDsText } from "../designSystem";
 import {
   CERT_COLORS,
   CERT_FIELDS,
+  CERT_DATE_FORMATS,
   CERT_FONTS,
   CERT_QR_SIZE,
   CERT_SIZES,
   CERT_WEIGHTS,
   certFieldMeta,
+  certFieldText,
   defaultCertFields,
   newCertField,
   type AwardDesignTemplate,
+  type CertDateFormat,
   type CertField,
   type CertFieldKey,
 } from "../data/awards";
@@ -441,7 +444,7 @@ export function CertTemplateBuilder({
                     onFocus={() => setSelected(f.key)}
                     onKeyDown={(e) => onFieldKey(e, f)}
                   >
-                    {f.key === "qrCode" ? <QrGlyph size={f.size * scale} color={f.color} /> : meta.sample}
+                    {f.key === "qrCode" ? <QrGlyph size={f.size * scale} color={f.color} /> : certFieldText(f)}
                     {f.key === "qrCode" &&
                       isSel &&
                       (
@@ -500,6 +503,14 @@ export function CertTemplateBuilder({
                       options={CERT_SIZES.map((n) => ({ value: String(n), label: String(n) }))}
                       onPick={(v) => update(sel.key, { size: Number(v) })}
                     />
+                    {sel.key === "earnedDate" && (
+                      <PickDropdown
+                        label="Date Format"
+                        value={sel.dateFormat ?? "long"}
+                        options={CERT_DATE_FORMATS.map((d) => ({ value: d.value, label: d.label }))}
+                        onPick={(v) => update(sel.key, { dateFormat: v as CertDateFormat })}
+                      />
+                    )}
                   </div>
                 )}
                 {sel.key !== "qrCode" && (
