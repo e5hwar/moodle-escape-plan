@@ -1,13 +1,13 @@
 import { useDesignSystem, useDsText } from "../designSystem";
 import { useEffect, useState } from "react";
 import { Dropdown } from "./Dropdown";
-import { PillTrigger } from "./Filters";
 import { useTipWhileClosed } from "./HoverTooltip";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
   ChevronDownSquareIcon,
-  RangeArrowIcon,
+  CalendarIcon,
+  FilterChevronDownIcon,
 } from "./icons";
 
 const MONTHS = [
@@ -165,143 +165,6 @@ export function dateRangeIncludes(range: DateRangeState, date: string): boolean 
   return t >= s && t <= e;
 }
 
-/** The always-applied pill: label | value | chevron, no ⊗ (Figma 673:1409) —
- *  the range cannot be removed, only changed, so the chevron is its only "this
- *  opens something" affordance. Its own component rather than inline markup
- *  because `useTipWhileClosed` is a hook and the trigger is a render prop. */
-function AlwaysAppliedTrigger({
-  label,
-  value,
-  open,
-  toggle,
-  tip,
-}: {
-  label: string;
-  value: React.ReactNode;
-  open: boolean;
-  toggle: () => void;
-  tip?: string;
-}) {
-  const t = useDsText();
-  const hint = useTipWhileClosed(tip, open);
-  return (
-    <span className={`filter-applied drp-pill ${open ? "open" : ""}`}>
-      <button className="filter-applied-main" onClick={toggle} data-tip={hint}>
-        <span className="label">{t(label)}</span>
-        <span className="sep" />
-        <span className="value">{typeof value === "string" ? t(value) : value}</span>
-        <span className="caret">
-          <ChevronDownSquareIcon />
-        </span>
-      </button>
-    </span>
-  );
-}
-
-/** The Date Range filter pill + its dual-calendar dropdown (Figma 673:1409 /
- *  673:1421 pill states, 606:1688 panel).
- *
- *  Two shapes, by `allTimeIsEmpty`:
- *  - DEFAULT — always applied: no empty state and no ⊗, because the range
- *    cannot be removed, only changed. This is right where the range scopes a
- *    COLUMN (Companies' Seat Changes, Feedback Forms' response counts): every
- *    row is always listed, so "no range" would mean nothing. The chevron is the
- *    pill's only "this opens something" affordance, which is why it keeps one
- *    where other applied pills hide theirs.
- *  - `allTimeIsEmpty` — a real filter: All Time IS the empty state, so the pill
- *    goes dashed "+ Label" like every other unapplied filter, and an applied
- *    range clears back to All Time through the standard ⊗ (which replaces the
- *    chevron). For pages where the range decides whether a row is listed. */
-export function DateRangePill({
-  value,
-  onChange,
-  tip,
-  label = "Date Range",
-  allTimeIsEmpty = false,
-  align = "right",
-}: {
-  value: DateRangeState;
-  onChange: (v: DateRangeState) => void;
-  /** Hover line saying what the range narrows — see `PillTrigger`. */
-  tip?: string;
-  /** Name the date being filtered on where the page knows it ("Submission
-   *  Date"). The generic default is for the pages where the range scopes a
-   *  COLUMN rather than the rows, and so has no one date to name. */
-  label?: string;
-  /** Treat All Time as "unapplied" — see above. */
-  allTimeIsEmpty?: boolean;
-  /** "right" suits the pill parked at the row's right edge; an inline pill
-   *  anchors "left" so its wide panel opens along the row. */
-  align?: "left" | "right";
-}) {
-  const preset = value.preset
-    ? buildPresets(startOfToday()).find((p) => p.key === value.preset)
-    : null;
-  const start = parseISO(value.start);
-  const end = parseISO(value.end);
-
-  /* The applied value, either way: a preset's own pill wording, or the two
-     dates around the arrow glyph. */
-  const valueNode = preset ? (
-    preset.pillLabel
-  ) : (
-    <span className="drp-pill-range">
-      {start ? fmtShort(start) : "—"}
-      <RangeArrowIcon />
-      {end ? fmtShort(end) : "—"}
-    </span>
-  );
-  const unapplied = allTimeIsEmpty && isAllTimeRange(value);
-
-  return (
-    <Dropdown
-      width="auto"
-      align={align}
-      /* An inline pill's panel is 648px starting at the row's left, so on a
-         narrow window it would run off the right edge — the in-flow panel is
-         CSS-positioned and never clamped. Portalling it (as DateField's
-         calendar already does) puts it under the viewport-clamping path. The
-         right-edge pill opens leftward and always fits, so it stays in flow. */
-      overlay={align === "left"}
-      panelClass="dropdown--cal drp-panel"
-      trigger={({ open, toggle }) =>
-        allTimeIsEmpty ? (
-          /* The shared pill, so this reads and clears exactly like the filters
-             beside it — dashed when All Time, ⊗ back to All Time when set. */
-          <PillTrigger
-            label={label}
-            value={unapplied ? null : valueNode}
-            open={open}
-            toggle={toggle}
-            onClear={unapplied ? undefined : () => onChange(allTimeDateRange())}
-            tip={tip}
-          />
-        ) : (
-          <AlwaysAppliedTrigger
-            label={label}
-            value={valueNode}
-            open={open}
-            toggle={toggle}
-            tip={tip}
-          />
-        )
-      }
-    >
-      {({ close }) => (
-        <DateRangePanel
-          applied={value}
-          onApply={(v) => {
-            onChange(v);
-            close();
-          }}
-        />
-      )}
-    </Dropdown>
-  );
-}
-
-/* ─────────────── Panel ─────────────── */
-
 type MyMenu = { cal: 0 | 1; kind: "month" | "year" };
 
 /* Exported for the cascading "More Filters" menu, which mounts this same panel
@@ -309,9 +172,13 @@ type MyMenu = { cal: 0 | 1; kind: "month" | "year" };
 export function DateRangePanel({
   applied,
   onApply,
+  heading,
 }: {
   applied: DateRangeState;
   onApply: (v: DateRangeState) => void;
+  /** Grey label over the shortcuts ("Date Range"), as the Filter bar's date
+   *  button shows it. Left out where a header above already names the date. */
+  heading?: string;
 }) {
   const t = useDsText();
   const today = startOfToday();
@@ -373,6 +240,7 @@ export function DateRangePanel({
         <div className="drp-body">
           <div className="drp-presets drp-presets--menu">
             <div className="drp-presets-list">
+              {heading && <div className="dropdown-section-label drp-heading">{heading}</div>}
               {presets.map((p) => (
                 <button
                   key={p.key}
@@ -389,7 +257,7 @@ export function DateRangePanel({
                 className={`drp-preset drp-preset--custom${!applied.preset && applied.start ? " is-active" : ""}`}
                 onClick={() => setCustom(true)}
               >
-                Custom Range
+                Custom range...
               </button>
             </div>
           </div>
@@ -713,5 +581,88 @@ function RangeCalendar({
         </div>
       </div>
     </div>
+  );
+}
+
+/* ─────────────── Filter bar date button ─────────────── */
+
+/** A range as one line: the preset's menu wording ("Last 30 days"), or the
+ *  two dates ("Jan 2, 2026 – Feb 1, 2026"). */
+export function dateRangeText(value: DateRangeState): string {
+  const preset = value.preset
+    ? buildPresets(startOfToday()).find((p) => p.key === value.preset)
+    : null;
+  if (preset) return preset.label;
+  const start = parseISO(value.start);
+  const end = parseISO(value.end);
+  return `${start ? fmtShort(start) : "—"} – ${end ? fmtShort(end) : "—"}`;
+}
+
+/** The Filter bar's date range control (2026-12-10): calendar · value · ▾,
+ *  sitting between the search and the Filter button. Opens on the shortcuts
+ *  under a grey `label` heading; "Custom range..." swaps in the calendars.
+ *  A page has at most one — any further dates are fields in its Filter menu. */
+export function DateRangeButton({
+  value,
+  onChange,
+  label = "Date Range",
+  tip,
+}: {
+  value: DateRangeState;
+  onChange: (v: DateRangeState) => void;
+  label?: string;
+  /** Hover line (from `FILTER_TIPS`), hidden while the menu is open. */
+  tip?: string;
+}) {
+  return (
+    <Dropdown
+      width="auto"
+      align="right"
+      panelClass="dropdown--cal drp-panel"
+      trigger={({ open, toggle }) => (
+        <DateTrigger label={label} value={value} open={open} toggle={toggle} tip={tip} />
+      )}
+    >
+      {({ close }) => (
+        <DateRangePanel
+          heading={label}
+          applied={value}
+          onApply={(v) => {
+            onChange(v);
+            close();
+          }}
+        />
+      )}
+    </Dropdown>
+  );
+}
+
+function DateTrigger({
+  label,
+  value,
+  open,
+  toggle,
+  tip,
+}: {
+  label: string;
+  value: DateRangeState;
+  open: boolean;
+  toggle: () => void;
+  tip?: string;
+}) {
+  const hint = useTipWhileClosed(tip, open);
+  return (
+    <button
+      type="button"
+      className={`fbar-button fbar-date ${open ? "open" : ""}`}
+      aria-expanded={open}
+      aria-label={`${label}: ${dateRangeText(value)}`}
+      data-tip={hint}
+      onClick={toggle}
+    >
+      <CalendarIcon />
+      <span className="fbar-date-value">{dateRangeText(value)}</span>
+      <FilterChevronDownIcon />
+    </button>
   );
 }

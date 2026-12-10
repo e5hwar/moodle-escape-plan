@@ -4,9 +4,7 @@ import { createPortal } from "react-dom";
 import {
   DropdownCaretIcon,
   } from "./icons";
-import { useTouchedKeys } from "./fieldFlags";
 import { TemplatePickerModal } from "./TemplatePickerModal";
-import { SelectField } from "./SelectField";
 import { RadioCard } from "./NewCompanyWizard";
 import { ConfirmModal } from "./AwardTableParts";
 import { WizardKeyHint, useWizardEnterShortcut } from "./wizardKeys";
@@ -15,6 +13,8 @@ import { type Certification } from "../data/certifications";
 import { appToday } from "../data/companies";
 import {
   MERIT_TIERS,
+  CARD_LABEL,
+  type CardKind,
   MERIT_INTENT,
   fmtHolders,
   issueAwardId,
@@ -44,7 +44,7 @@ type Props = {
 type Data = {
   certificationId: string;
   meritTier: MeritTier;
-  hasCard: boolean;
+  card: CardKind;
   certificateTemplateId?: string;
   status: AwardStatus;
 };
@@ -55,12 +55,12 @@ function initialData(p: Props): Data {
     return {
       certificationId: p.certification.id,
       meritTier: a.meritTier,
-      hasCard: a.hasCard,
+      card: a.card,
       certificateTemplateId: a.certificateTemplateId,
       status: a.status,
     };
   }
-  return { certificationId: p.certification.id, meritTier: "Bronze", hasCard: false, status: "Active" };
+  return { certificationId: p.certification.id, meritTier: "Bronze", card: "None", status: "Active" };
 }
 
 /**
@@ -95,23 +95,20 @@ export function NewAwardWizard(props: Props) {
   const guard = useLeaveGuard(dirty, { noun: "Award", creating: !isEditing });
   const requestClose = () => guard(onClose);
 
-  // Every Award should display a Card on the Portfolio; require at least one
-  // appearance.
-  const appearanceValid = data.hasCard || !!data.certificateTemplateId;
+  /* An Award is what it shows: a Card, and optionally a Certificate. A
+     Certificate needs a Card (PRD-637), so with No Card there is nothing to
+     save. The field turns red after a blocked save. */
+  const hasCard = data.card !== "None";
+  const [attempted, setAttempted] = useState(false);
+  const cardMissing = !hasCard && attempted;
   // Editing with nothing changed: nothing to save, so Save Changes stays dimmed.
   const unchanged = isEditing && !dirty;
-  const canSave = appearanceValid && !unchanged;
-  // Either design picker says so once it has been opened and closed empty, or
-  // after a blocked save (fieldFlags.tsx) — one appearance satisfies both.
-  const { touched, touch } = useTouchedKeys();
-  const [attempted, setAttempted] = useState(false);
-  const cardMissing = !appearanceValid && (attempted || touched.has("card"));
-  const certificateMissing = !appearanceValid && (attempted || touched.has("certificate"));
+  const canSave = hasCard && !unchanged;
 
-  /* ⌘/Ctrl+Enter is the footer's only button, and waits on the same fields. */
+  /* ⌘/Ctrl+Enter is the footer's only button, and waits on the same field. */
   useWizardEnterShortcut(() => {
     if (canSave && !confirmDelete) handleSave();
-    else if (!confirmDelete) setAttempted(true);
+    else if (!confirmDelete && !hasCard) setAttempted(true);
   });
 
   function handleSave() {
@@ -129,8 +126,8 @@ export function NewAwardWizard(props: Props) {
       id: base?.id ?? issueAwardId(props.allAwards),
       certificationId: data.certificationId,
       meritTier: data.meritTier,
-      hasCard: data.hasCard,
-      certificateTemplateId: data.certificateTemplateId,
+      card: data.card,
+      certificateTemplateId: data.card === "None" ? undefined : data.certificateTemplateId,
       status: data.status,
       createdBy: base?.createdBy ?? "SkillCat",
       holders,
@@ -148,9 +145,9 @@ export function NewAwardWizard(props: Props) {
      and a one-page form has no rail — so the button says it on hover. */
   const blockedTip = canSave
     ? undefined
-    : appearanceValid
-    ? NO_CHANGES_TIP
-    : "An Award needs at least one appearance to save: a Card or a Certificate design.";
+    : !hasCard
+    ? "An Award needs a Card to save: choose Standard or EPA."
+    : NO_CHANGES_TIP;
 
   return (
     <div className="wizard">
@@ -183,20 +180,20 @@ export function NewAwardWizard(props: Props) {
                     taken on Manage Award. */}
                 {isEditing && <StatusField data={data} update={update} />}
 
-                {/* Both carry the `*`: an Award needs at least one appearance,
-                    so neither is individually optional — which one you drop is
-                    the choice. The blocked Create button spells the rule out. */}
-                <CardDesignField
-                  hasCard={data.hasCard}
-                  onChange={(hasCard) => update({ hasCard })}
+                {/* No Card clears the Certificate: a Certificate needs a Card. */}
+                <CardField
+                  card={data.card}
                   error={cardMissing}
-                  onLeave={() => touch("card")}
+                  onChange={(card) =>
+                    update(card === "None" ? { card, certificateTemplateId: undefined } : { card })
+                  }
                 />
+                {/* Disabled, not hidden, without a Card (PRD-637), so the
+                    reason it can't be picked stays on the page. */}
                 <TemplateField
                   label={t("Certificate Design")}
-                  required
-                  error={certificateMissing}
-                  onLeave={() => touch("certificate")}
+                  disabled={data.card === "None"}
+                  disabledHelp={t("A Certificate needs a Card. Choose Standard or EPA to add one.")}
                   templates={props.templates}
                   selectedId={data.certificateTemplateId}
                   onSelect={(id) => update({ certificateTemplateId: id })}
@@ -213,7 +210,7 @@ export function NewAwardWizard(props: Props) {
         </div>
 
         <AwardPreview
-          card={data.hasCard}
+          card={data.card}
           certificate={props.templates.find((t) => t.id === data.certificateTemplateId)}
         />
       </div>
@@ -243,7 +240,7 @@ export function NewAwardWizard(props: Props) {
             className={`btn-publish${canSave ? "" : " is-disabled"}`}
             aria-disabled={!canSave}
             data-tip={blockedTip}
-            onClick={() => { if (canSave) handleSave(); else if (!appearanceValid) setAttempted(true); }}
+            onClick={() => { if (canSave) handleSave(); else if (!hasCard) setAttempted(true); }}
           >
             {isEditing ? t("Save Changes") : t("Create Award")}
             <WizardKeyHint />
@@ -361,43 +358,47 @@ function StatusField({
   );
 }
 
-/* ─────────────── Card appearance ─────────────── */
+/* ─────────────── Card ─────────────── */
 
 /* The Card is one fixed SkillCat design (2026-12-03): the app animates it in
-   Rive, which fills in text but can't swap layouts, so there is nothing to
-   pick but whether the Award shows it. A plain two-option Single-Select —
-   no template picker. "No Card" is the default for a new Award. */
-const NO_CARD = "No Card";
-const DEFAULT_CARD = "SkillCat Default Card Design";
+   Rive, which fills in text but can't swap layouts, so there is no template to
+   pick. PRD-637 makes it a three-way choice. EPA fills in the award number, the
+   EPA registration date and the EPA footer; Standard leaves all three empty, and
+   the animation hides an empty value's label. "No Card" is a new Award's
+   default. */
+const CARD_KINDS: CardKind[] = ["None", "Standard", "EPA"];
 
-function CardDesignField({
-  hasCard,
-  onChange,
+function CardField({
+  card,
   error,
-  onLeave,
+  onChange,
 }: {
-  hasCard: boolean;
-  onChange: (hasCard: boolean) => void;
+  card: CardKind;
+  /** No Card after a blocked save: the label row's error (1369:1669). */
   error: boolean;
-  onLeave: () => void;
+  onChange: (card: CardKind) => void;
 }) {
   const t = useDsText();
   return (
     <div className="form-group">
       <label className="form-label">
-        {t("Card Design")}<span className="req">*</span>
-        {error && (
-          <span className="form-label-error">{t("Choose a Card or a Certificate design")}</span>
-        )}
+        {t("Card")}<span className="req">*</span>
+        {error && <span className="form-label-error">{t("Choose a Standard or EPA Card")}</span>}
       </label>
-      <SelectField
-        value={hasCard ? DEFAULT_CARD : NO_CARD}
-        options={[NO_CARD, DEFAULT_CARD] as const}
-        onChange={(v) => onChange(v === DEFAULT_CARD)}
-        onOpenChange={(open) => { if (!open) onLeave(); }}
-        className={`select-field--full${error ? " has-error" : ""}`}
-      />
-      <p className="form-help">{t("Compact visual shown on the user\u2019s Portfolio. Recommended for every Award.")}</p>
+      <div className="seg-control">
+        {CARD_KINDS.map((k) => (
+          <button
+            key={k}
+            type="button"
+            className={`seg-btn accent ${card === k ? "active" : ""}`}
+            onClick={() => onChange(k)}
+          >
+            {t(CARD_LABEL[k])}
+          </button>
+        ))}
+      </div>
+      {/* One fixed sentence, whichever option is picked (user, 2026-12-10). */}
+      <p className="form-help">{t("Compact visual shown on the user\u2019s Portfolio.")}</p>
     </div>
   );
 }
@@ -413,6 +414,8 @@ function TemplateField({
   label,
   help,
   required = false,
+  disabled = false,
+  disabledHelp,
   emptyLabel,
   pickerTitle,
   pickerDescription,
@@ -426,6 +429,9 @@ function TemplateField({
   label: string;
   help: string;
   required?: boolean;
+  /** Greyed out and unopenable; `disabledHelp` replaces the subtext. */
+  disabled?: boolean;
+  disabledHelp?: string;
   /** No appearance chosen yet, and this picker has been opened and closed
    *  (or a save was blocked): the field's red edge (Figma 1376:1618). */
   error?: boolean;
@@ -462,6 +468,7 @@ function TemplateField({
         type="button"
         className={`select-field select-field--full${open ? " is-open" : ""}${error ? " has-error" : ""}`}
         aria-haspopup="dialog"
+        disabled={disabled}
         onClick={() => setOpen(true)}
       >
         <span className="select-field-value">{value}</span>
@@ -469,7 +476,7 @@ function TemplateField({
       </button>
       {/* Templates themselves are managed on Product Config › Award Templates —
           this field only picks one. */}
-      <p className="form-help">{t(help)}</p>
+      <p className="form-help">{disabled && disabledHelp ? disabledHelp : t(help)}</p>
       {/* Portalled: `.wizard-pane` carries a transform, which would turn the
           overlay's `position: fixed` into a box inside the pane. */}
       {open && createPortal(
@@ -504,7 +511,7 @@ function AwardPreview({
   card,
   certificate,
 }: {
-  card: boolean;
+  card: CardKind;
   certificate?: AwardDesignTemplate;
 }) {
   const t = useDsText();
@@ -512,13 +519,13 @@ function AwardPreview({
     <aside className="aw-preview">
       <h2 className="aw-preview-title">Preview</h2>
 
-      {!card && !certificate ? (
+      {card === "None" ? (
         <div className="aw-preview-empty">
-          {t("Pick a Card or Certificate design and it appears here.")}
+          {t("Choose a Card and it appears here.")}
         </div>
       ) : (
         <>
-          {card && (
+          {(
             /* Laid out like a form field (user, 2026-10-07 — Figma list
                item 75): label, the artwork where the control would be, and
                the picked template's name as the subtext. */
@@ -527,7 +534,9 @@ function AwardPreview({
               <div className="art-ph aw-art aw-art--card">
                 {t("The Card must show here with the Viewer's data used for the dynamic fields")}
               </div>
-              <p className="form-help">{DEFAULT_CARD}</p>
+              <p className="form-help">
+                {card === "EPA" ? t("EPA Card") : t("Standard Card")}
+              </p>
             </div>
           )}
 

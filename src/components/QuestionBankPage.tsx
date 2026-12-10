@@ -1,8 +1,8 @@
 import { useDsText, menuGap } from "../designSystem";
+import { FILTER_TIPS } from "../data/filterTips";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   attemptCount,
-  fileRulesOf,
   flattenCategories,
   longQuestionType,
   matchesUsage,
@@ -25,9 +25,8 @@ import {
   versionHistory,
 } from "../data/questionBank";
 import { AddCardIcon, MenuArchiveOffIcon, MenuHistoryIcon, RowEditIcon, RowKebabIcon, SortIcon, TreeAddIcon, TreeAddSubIcon, RowDeleteIcon, CrumbChevronIcon, PagePrevIcon, PageNextIcon } from "./icons";
-import { Dropdown } from "./Dropdown";
-import { FILTER_TIPS } from "../data/filterTips";
-import { CascadingMultiSelect, EditColumnsButton, PillTrigger, SectionedMultiSelect, summarize, orderedColumns } from "./Filters";
+import { EditColumnsButton, orderedColumns } from "./Filters";
+import { AppliedFilters, FilterButton, type FilterField } from "./FilterBar";
 import { NO_CHANGES_TIP, PrmModal } from "./PrmModal";
 import { TableCols } from "./TableCols";
 import { LimitError } from "./CharCount";
@@ -465,8 +464,8 @@ export function QuestionBankPage({
     restore ? restore.selection : initialPath?.length ? [initialPath[0]] : [],
   );
   /* Sub-Category filter — "Parent > Sub" paths, so two categories' same-named
-     subs ("Heat Pumps") stay distinct. Set by the Sub-Category pill and by the
-     sub-category cards over the table; counted by Clear Filters. See
+     subs ("Heat Pumps") stay distinct. Set by the Sub-Category filter and by the
+     sub-category cards over the table; cleared by Clear filters. See
      `filtered` for how it narrows. */
   const [subFilter, setSubFilter] = useState<string[]>(() =>
     restore
@@ -574,18 +573,10 @@ export function QuestionBankPage({
     [allFormNames, questions],
   );
 
-  // The open category is navigation, not a filter — it has no pill, so it is
-  // neither counted here nor dropped by Clear Filters (that would silently
-  // throw you back to All Questions); the crumb and the landing change it.
-  // Its sub-categories ARE a filter (the Sub-Category pill), so they count.
-  const appliedCount =
-    subFilter.length +
-    typeFilter.length +
-    statusFilter.length +
-    gradingFilter.length +
-    quizFilter.length +
-    formFilter.length;
-
+  // The open category is navigation, not a filter — it has no field, so
+  // Clear filters doesn't drop it (that would silently throw you back to All
+  // Questions); the crumb and the landing change it. Its sub-categories ARE a
+  // filter (the Sub-Category field), so they clear.
   function clearFilters() {
     setSubFilter([]);
     setTypeFilter([]);
@@ -633,7 +624,7 @@ export function QuestionBankPage({
      picks shows whole when it was opened by name (two categories via the
      search, one narrowed) — but at All Questions nothing was opened, so there
      the picks ARE the scope and everything else drops out. A bare category
-     pick (All Questions' Category pill) takes that whole category. */
+     pick (All Questions' Category filter) takes that whole category. */
   const filtered = useMemo(
     () => narrowToSubs(preSub, subFilter, selection),
     [preSub, subFilter, selection],
@@ -678,7 +669,7 @@ export function QuestionBankPage({
 
   function startCreate(type: QuestionType) {
     // A new question lands where you are: the open category, or the one
-    // sub-category its cards / pill have narrowed it to. From the landing it
+    // sub-category its cards / filter have narrowed it to. From the landing it
     // starts with no category — the crumb back there keeps the last scope in
     // state, so only the table may hand it over.
     let path: string[] | undefined;
@@ -972,7 +963,7 @@ export function QuestionBankPage({
   );
 
   // ─── Working-screen header: the open category is the page title — a
-  // sub-category never is (it is a filter: the selected card and the pill say
+  // sub-category never is (it is a filter: the selected card and the filter chip say
   // it) — and the landing keeps the page's own name. ───
   const scopeName = selection.length === 1 ? selection[0] : null;
   const openCat = scopeName ? categories.find((c) => c.label === scopeName) ?? null : null;
@@ -982,10 +973,10 @@ export function QuestionBankPage({
       ? "All Questions"
       : scopeName ?? `${selection.length} Categories`;
 
-  /* The Sub-Category pill's options: every sub-category in scope, one section
+  /* The Sub-Category filter's options: every sub-category in scope, one section
      per category that has any — just the open category's, or all of them at
      All Questions. Values are "Parent > Sub" paths; the rows show the leaf.
-     At All Questions the pill is "Category" and leads with a Categories
+     At All Questions the field is "Category" and leads with a Categories
      section of every bare category, so a flat category (no sub-categories)
      can be filtered too; a bare pick takes the whole category. */
   const subSections = useMemo(() => {
@@ -1010,6 +1001,54 @@ export function QuestionBankPage({
       ),
     [subOptions],
   );
+
+  /* The Filter bar's fields, in the old pill row's order (the old More Filters
+     sections last). No Category field: the open category is navigation —
+     the title and the crumb carry it. Its sub-categories ARE one, named for
+     what it spans (2026-10-03, user): across categories (All Questions) it is
+     grouped one section per category and reads "Category"; inside one
+     category it holds that category's subs — "Sub-Category", like the cards.
+     None when nothing in scope has any. */
+  const filterFields: FilterField[] = [
+    ...(subOptions.length > 0
+      ? [
+          {
+            key: "sub",
+            label: subSections.length > 1 ? "Category" : "Sub-Category",
+            tip: subSections.length > 1 ? FILTER_TIPS.questionBank.category : FILTER_TIPS.questionBank.subCategory,
+            groups: subSections.length > 1 ? subSections : [{ items: subOptions }],
+            labels: subLeaves,
+            value: subFilter,
+            onChange: setSubFilter,
+          },
+        ]
+      : []),
+    { key: "type", label: t("Question Type"), tip: FILTER_TIPS.questionBank.type, groups: [{ items: TYPE_OPTIONS }], value: typeFilter, onChange: setTypeFilter },
+    { key: "status", label: "Status", tip: FILTER_TIPS.questionBank.status, groups: [{ items: STATUS_OPTIONS }], value: statusFilter, onChange: setStatusFilter },
+    { key: "grading", label: "Grading", tip: FILTER_TIPS.questionBank.grading, groups: [{ items: GRADING_OPTIONS }], value: gradingFilter, onChange: setGradingFilter },
+    /* "None" leads both usage lists (Figma 1201:2151) — the only way to ask
+       for questions that aren't linked anywhere; the muted clause says so. */
+    {
+      key: "quizzes",
+      label: "Quizzes",
+      tip: FILTER_TIPS.questionBank.quizzes,
+      groups: [{ items: [NO_QUIZ, ...quizNames] }],
+      hints: { [NO_QUIZ]: NO_QUIZ_HINT },
+      searchable: true,
+      value: quizFilter,
+      onChange: setQuizFilter,
+    },
+    {
+      key: "forms",
+      label: "Feedback Forms",
+      tip: FILTER_TIPS.questionBank.forms,
+      groups: [{ items: [NO_FORM, ...formNames] }],
+      hints: { [NO_FORM]: NO_FORM_HINT },
+      searchable: true,
+      value: formFilter,
+      onChange: setFormFilter,
+    },
+  ];
 
   // Per-sub-category row counts for the cards, under every other filter.
   const subCounts = useMemo(() => {
@@ -1227,7 +1266,7 @@ export function QuestionBankPage({
                 1393:1794), one per sub-category of the open category after an
                 "All Questions" card, each counting the rows its click shows
                 under the other filters ("Sub-Category · 25 Questions"). A card is a toggle over the
-                Sub-Category pill: it makes that sub the only pick, and clicking
+                Sub-Category filter: it makes that sub the only pick, and clicking
                 it again (or All) clears it. Table chrome — it unfolds with the
                 morph. The strip ends on the Add Sub-Category card (Figma
                 1512:2804). A category without sub-categories has no strip. */}
@@ -1305,6 +1344,23 @@ export function QuestionBankPage({
                     : "Search Question, Categories..."
                 }
               />
+              {/* Table-only, like the applied row: it unfolds out of the hero
+                  bar's end on the morph (width + its 8px gap ride --lm, opacity
+                  --lmt), so the landing's centred search is unchanged. No
+                  overflow clip — the menu hangs from it. */}
+              <span
+                style={{
+                  flex: "none",
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  maxWidth: atTable ? undefined : "calc(120px * var(--lm, 1))",
+                  marginLeft: "calc(-8px * (1 - var(--lm, 1)))",
+                  opacity: "var(--lmt, 1)",
+                  pointerEvents: atTable ? undefined : "none",
+                }}
+              >
+                <FilterButton fields={filterFields} />
+              </span>
             </div>
 
             {/* Landing only: the last categories opened. Carried on the shared
@@ -1330,74 +1386,12 @@ export function QuestionBankPage({
             )}
 
             {/* ─── Table-only chrome: unfolds with the table ─── */}
-            <div className="qb-filters-row">
-              <div className="qb-filters">
-                {/* No Category pill: the open category is navigation here, not
-                    a filter — the title and the crumb carry it. Its
-                    sub-categories ARE one (with the cards above as shortcuts);
-                    no pill when nothing in scope has any. */}
-                {/* Named for what it spans (2026-10-03, user): across
-                    categories (All Questions) it is grouped one section per
-                    category, so it reads "Category"; inside one category it
-                    only holds that category's subs — "Sub-Category", like the
-                    cards above it. */}
-                {subOptions.length > 0 && (
-                  <MultiSelectPill
-                    label={subSections.length > 1 ? "Category" : "Sub-Category"}
-                    options={subOptions}
-                    sections={subSections.length > 1 ? subSections : undefined}
-                    labels={subLeaves}
-                    /* 300, not 220: sub-category names run long ("Type III
-                       (Low Pressure)") and wrapped in the narrow menu. */
-                    width={300}
-                    value={subFilter}
-                    onApply={setSubFilter}
-                    searchPlaceholder={
-                      subOptions.length > 8
-                        ? subSections.length > 1
-                          ? "Search Categories..."
-                          : "Search Sub-Categories..."
-                        : undefined
-                    }
-                    tip={
-                      subSections.length > 1
-                        ? FILTER_TIPS.questionBank.category
-                        : FILTER_TIPS.questionBank.subCategory
-                    }
-                  />
-                )}
-                <MultiSelectPill
-                  label={t("Question Type")}
-                  options={TYPE_OPTIONS}
-                  value={typeFilter}
-                  onApply={setTypeFilter}
-                  tip={FILTER_TIPS.questionBank.type}
-                />
-                <MultiSelectPill
-                  label="Status"
-                  options={STATUS_OPTIONS}
-                  value={statusFilter}
-                  onApply={setStatusFilter}
-                  tip={FILTER_TIPS.questionBank.status}
-                />
-                <QbMoreFiltersPill
-                  grading={gradingFilter}
-                  quizzes={quizFilter}
-                  forms={formFilter}
-                  quizNames={quizNames}
-                  formNames={formNames}
-                  onApply={(v) => {
-                    setGradingFilter(v.grading);
-                    setQuizFilter(v.quizzes);
-                    setFormFilter(v.forms);
-                  }}
-                />
-                {appliedCount > 0 && (
-                  <button className="filter-clear-link" onClick={clearFilters}>
-{t("Clear Filters")}
-</button>
-                )}
-              </div>
+            {/* `.qb-filters-row` carries the landing morph (height rides --lm,
+                visibility --lmt). The applied-filters row's own bottom padding
+                spaces it from the table, so the wrapper drops its margin; block,
+                so the chip box spans the row. */}
+            <div className="qb-filters-row" style={{ display: "block", marginBottom: 0 }}>
+              <AppliedFilters fields={filterFields} onClearAll={clearFilters} />
             </div>
 
             <div className="lm-stage">
@@ -2282,10 +2276,8 @@ function QuestionPanel({
   const [category, ...subs] = q.categoryPath;
   const lines = (names: string[]) => names.length > 0 && names.map((n) => <div key={n}>{n}</div>);
   /* Answers (user, 2026-10-07): a Short Answer has none to show; a Linear
-     Scale and a File Upload read back as label/value pairs; the option types
-     keep the shared read-only list. A File Upload with no limits of its own
-     reads the system-wide default. */
-  const files = q.type === "File upload" ? fileRulesOf(q) : null;
+     Scale reads back as label/value pairs; the option types keep the shared
+     read-only list. */
   const answers =
     q.type === "Short answer" ? null : q.scale ? (
       <ConfirmCard
@@ -2296,16 +2288,6 @@ function QuestionPanel({
           ["Max. Value", String(q.scale.max)],
           [`Label for ${q.scale.min}`, q.scale.minLabel],
           [`Label for ${q.scale.max}`, q.scale.maxLabel],
-        ]}
-      />
-    ) : files ? (
-      <ConfirmCard
-        title="Answers"
-        fillBlanks
-        rows={[
-          ["Max. Files Allowed", String(files.maxFiles)],
-          ["Max. File Size", `${files.maxSizeMb} MB`],
-          ["Allowed File Types", files.fileTypes.join(", ")],
         ]}
       />
     ) : q.options && q.options.length > 0 ? (
@@ -2515,136 +2497,3 @@ function QuestionActionsMenu({
     </div>
   );
 }
-
-/* "More filters" — Quizzes and Feedback Forms, each searchable (Figma 24:16115
-   minus its subheadings — CascadingMultiSelect's per-section search). */
-function QbMoreFiltersPill({
-  grading,
-  quizzes,
-  forms,
-  quizNames,
-  formNames,
-  onApply,
-}: {
-  grading: string[];
-  quizzes: string[];
-  forms: string[];
-  quizNames: string[];
-  formNames: string[];
-  onApply: (v: { grading: string[]; quizzes: string[]; forms: string[] }) => void;
-}) {
-  const t = useDsText();
-  const count = grading.length + quizzes.length + forms.length;
-  const value = useMemo(() => ({ grading, quizzes, forms }), [grading, quizzes, forms]);
-
-  return (
-    <Dropdown
-      width={320}
-      trigger={({ open, toggle }) => (
-        <PillTrigger
-          label={t("More Filters")}
-          value={count > 0 ? `${count} Active` : null}
-          open={open}
-          toggle={toggle}
-          onClear={() => onApply({ grading: [], quizzes: [], forms: [] })}
-        />
-      )}
-    >
-      {({ close }) => (
-        <CascadingMultiSelect
-          sections={[
-            // Grading leads — it kept its slot from the pill row, and its two
-            // fixed options need no search box.
-            { key: "grading", label: "Grading", groups: [{ items: GRADING_OPTIONS }] },
-            // "None" leads both usage lists (Figma 1201:2151) — it is the only
-            // way to ask for questions that aren't linked anywhere, and the
-            // muted clause says so, since the bare word doesn't.
-            {
-              key: "quizzes",
-              label: "Quizzes",
-              groups: [{ items: [NO_QUIZ, ...quizNames] }],
-              hints: { [NO_QUIZ]: NO_QUIZ_HINT },
-              searchPlaceholder: "Search Quizzes...",
-            },
-            {
-              key: "forms",
-              label: "Feedback Forms",
-              groups: [{ items: [NO_FORM, ...formNames] }],
-              hints: { [NO_FORM]: NO_FORM_HINT },
-              searchPlaceholder: "Search Feedback Forms...",
-            },
-          ]}
-          value={value}
-          onApply={(v) => {
-            onApply({ grading: v.grading, quizzes: v.quizzes, forms: v.forms });
-            close();
-          }}
-        />
-      )}
-    </Dropdown>
-  );
-}
-
-/* Multi-select filter pill — the same Dropdown + PillTrigger + checklist/Apply
-   body the Tasks filter row uses. Empty selection = unapplied dashed pill. */
-function MultiSelectPill({
-  label,
-  options,
-  value,
-  onApply,
-  searchPlaceholder,
-  tip,
-  sections,
-  labels,
-  width,
-}: {
-  label: string;
-  options: string[];
-  value: string[];
-  onApply: (v: string[]) => void;
-  searchPlaceholder?: string;
-  /** Hover line saying what this filter does — see `PillTrigger`. */
-  tip?: string;
-  /** Titled groups instead of one flat list (Sub-Category at All Questions:
-   *  one per category). Defaults to a single untitled section of `options`. */
-  sections?: { label?: string; items: string[] }[];
-  /** Row / pill text when it differs from the value (a sub-category's value is
-   *  its "Parent > Sub" path; it reads as the leaf). */
-  labels?: Record<string, string>;
-  /** Menu width. Defaults to 220, or 300 with a search box. */
-  width?: number;
-}) {
-  const shown =
-    value.length === 1 ? labels?.[value[0]] ?? value[0] : summarize(value, options);
-  return (
-    <Dropdown
-      width={width ?? (searchPlaceholder ? 300 : 220)}
-      trigger={({ open, toggle }) => (
-        <PillTrigger
-          label={label}
-          value={shown}
-          open={open}
-          toggle={toggle}
-          onClear={() => onApply([])}
-          tip={tip}
-        />
-      )}
-    >
-      {({ close }) => (
-        <SectionedMultiSelect
-          sections={sections ?? [{ items: options }]}
-          labels={labels}
-          value={value}
-          onApply={(v) => {
-            onApply(v);
-            close();
-          }}
-          searchable={!!searchPlaceholder}
-          searchPlaceholder={searchPlaceholder}
-        />
-      )}
-    </Dropdown>
-  );
-}
-
-/* "More filters" — the low-traffic filters, in the shared cascading menu. */

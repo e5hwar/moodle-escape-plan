@@ -174,6 +174,8 @@ export type ProfileFields = {
   language: Language;
   goal: OnboardingGoal;
   attribution: string;
+  /** The company the user typed in their profile — free text, never linked
+   *  to a Company record, and missing when they left it empty. */
   currentCompany?: string;
   zipCode: string;
   industryPreference: string;
@@ -252,6 +254,9 @@ const GENERIC_CERTS = ["Workplace Safety 101"];
 const MERIT_TIERS: MeritTier[] = ["Bronze", "Silver", "Gold", "Platinum"];
 const ATTRIBUTION = ["Google Ads", "Organic Search", "App Store Search", "TikTok Campaign", "Referral", "YouTube", "Partner: Snap-on", "Trade Show"];
 const GOALS: OnboardingGoal[] = ["Looking for First Trades Job", "Exploring Careers in the Skilled Trades", "Focussed on Advancing Career", "Other"];
+/* What a user types in the app's Company field. Free text, so it is whatever
+   they wrote: an employer, a shortened name, or nothing at all. */
+const TYPED_COMPANIES = ["Cool Breeze HVAC", "Self-employed", "Lowe's", "ABC Plumbing", "Johnson Controls", "Student", "Mike's Heating & Air", "Carrier"];
 const ZIPS = ["94110", "10025", "77002", "60614", "30303", "85004", "98109", "33130", "19103", "80202", "78701", "97201"];
 
 // Pools for NATE form entries — a user may register under a slightly different
@@ -521,7 +526,13 @@ function ownProfile(user: User): UserProfile {
       language: h % 5 === 0 ? "Spanish" : "English",
       goal: pick(GOALS, hash(user.id + ":goal")),
       attribution: pick(ATTRIBUTION, h),
-      currentCompany: user.userType === "B2B" ? user.companyName : undefined,
+      // A company seat usually typed its employer; anyone may have left it empty.
+      currentCompany:
+        user.userType === "B2B" && hash(user.id + ":co") % 5 !== 0
+          ? user.companyName
+          : hash(user.id + ":co") % 3 === 0
+            ? undefined
+            : pick(TYPED_COMPANIES, hash(user.id + ":co")),
       zipCode: pick(ZIPS, h),
       industryPreference: industry,
       notificationPreference: hash(user.id + ":notif") % 4 === 0 ? "Disabled" : "Enabled",

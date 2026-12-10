@@ -1,7 +1,7 @@
 import { users } from "./users";
 import type { Task } from "./tasks";
 import { isoDaysAgo, grantingAdmin } from "./certPurchases";
-import { attemptsTaken, type getAttemptStore } from "./attempts";
+import { attemptsTaken, isTakenAttempt, type getAttemptStore } from "./attempts";
 
 /** State of the purchased attempt. */
 export type AttemptStatus = "Not Started" | "In Progress" | "Completed";
@@ -69,9 +69,9 @@ function phash(s: string): number {
 
 const userById = new Map(users.map((u) => [u.id, u]));
 
-/** "May 3, 2026 · 9:42 AM" → "2026-05-03". */
+/** "May 3, 2026, 9:42 AM" → "2026-05-03" (older stamps used " · "). */
 function isoOf(label: string): string {
-  const [datePart] = label.split(" · ");
+  const datePart = label.split(" · ")[0].replace(/^(\w+ \d+, \d{4}).*$/, "$1");
   const d = new Date(`${datePart} 12:00`);
   return Number.isNaN(d.getTime()) ? isoDaysAgo(30) : d.toISOString().slice(0, 10);
 }
@@ -110,7 +110,8 @@ type Store = ReturnType<typeof getAttemptStore>;
  * learner's taken attempts.
  */
 export function buildQuizPurchases(task: Task, store: Store): QuizPurchase[] {
-  const taken = store.attempts.filter((a) => a.taskId === task.id && a.userId);
+  /* A Marked Complete row is no attempt, so nothing was bought for it. */
+  const taken = store.attempts.filter(isTakenAttempt).filter((a) => a.taskId === task.id && a.userId);
   const out: QuizPurchase[] = [];
   const blank = {
     taskId: task.id,
@@ -170,7 +171,7 @@ export function buildQuizPurchases(task: Task, store: Store): QuizPurchase[] {
   /* A deleted paid attempt keeps its purchase: the SAME Who Paid row (same
      id, purchase or grant details, payment) stays, back at Not Started, so
      the learner can re-attempt without paying. */
-  for (const a of store.deletedPaid.filter((d) => d.taskId === task.id && d.userId)) {
+  for (const a of store.deletedPaid.filter(isTakenAttempt).filter((d) => d.taskId === task.id && d.userId)) {
     const id = `P-${a.id}`;
     const by = comped(id);
     const date = minusDays(isoOf(a.startedAt), phash(id) % 4);

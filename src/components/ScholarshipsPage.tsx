@@ -1,4 +1,5 @@
 import { useDsText, menuGap } from "../designSystem";
+import { FILTER_TIPS } from "../data/filterTips";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   isScholarshipActive,
@@ -21,9 +22,7 @@ import {
   DropdownCaretIcon,
   } from "./icons";
 import { SearchTrailing } from "./SearchPanelParts";
-import { Dropdown } from "./Dropdown";
-import { PillTrigger, SectionedMultiSelect, summarize } from "./Filters";
-import { FILTER_TIPS } from "../data/filterTips";
+import { AppliedFilters, FilterButton, type FilterField } from "./FilterBar";
 import { NO_CHANGES_TIP, PrmModal } from "./PrmModal";
 import { SelectGrantUsersModal } from "./GrantAttemptsModal";
 import { DateField } from "./DateField";
@@ -198,7 +197,10 @@ export function ScholarshipsPage({ onBack }: { onBack?: () => void }) {
   const start = (visiblePage - 1) * PAGE_SIZE;
   const paged = sorted.slice(start, start + PAGE_SIZE);
 
-  const hasFilters = statusFilter.length > 0 || assignerFilter.length > 0;
+  const filterFields: FilterField[] = [
+    { key: "status", label: "Status", tip: FILTER_TIPS.scholarships.status, groups: [{ items: STATUS_OPTIONS }], value: statusFilter, onChange: setStatusFilter },
+    { key: "assigner", label: "Assigned By", tip: FILTER_TIPS.scholarships.assignedBy, groups: [{ items: assigners }], value: assignerFilter, onChange: setAssignerFilter, searchable: true },
+  ];
 
   function clearFilters() {
     setStatusFilter([]);
@@ -305,80 +307,23 @@ export function ScholarshipsPage({ onBack }: { onBack?: () => void }) {
 
           <div className="tasks-row">
             <div className="tasks-content">
-              <div className="search-wrap">
-                <span className="search-icon">
-                  <SearchIcon />
-                </span>
-                <input
-                  className="search-input"
-                  placeholder={t("Search Users by Name, Email, or Phone...")}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-                <SearchTrailing active={!!query} onClear={() => setQuery("")} />
+              <div className="toolbar">
+                <div className="search-wrap">
+                  <span className="search-icon">
+                    <SearchIcon />
+                  </span>
+                  <input
+                    className="search-input"
+                    placeholder={t("Search Users by Name, Email, or Phone...")}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                  <SearchTrailing active={!!query} onClear={() => setQuery("")} />
+                </div>
+                <FilterButton fields={filterFields} />
               </div>
 
-              <div className="filters">
-                {/* The shared filter pills (Filters.tsx) — same menu chrome as
-                    Tasks / Certifications / Companies. */}
-                <Dropdown
-                  width={220}
-                  trigger={({ open, toggle }) => (
-                    <PillTrigger
-                      label="Status"
-                      tip={FILTER_TIPS.scholarships.status}
-                      value={summarize(statusFilter, STATUS_OPTIONS)}
-                      open={open}
-                      toggle={toggle}
-                      onClear={() => setStatusFilter([])}
-                    />
-                  )}
-                >
-                  {({ close }) => (
-                    <SectionedMultiSelect
-                      sections={[{ items: STATUS_OPTIONS }]}
-                      value={statusFilter}
-                      onApply={(v) => {
-                        setStatusFilter(v);
-                        close();
-                      }}
-                    />
-                  )}
-                </Dropdown>
-
-                <Dropdown
-                  width={260}
-                  trigger={({ open, toggle }) => (
-                    <PillTrigger
-                      label={t("Assigned By")}
-                      tip={FILTER_TIPS.scholarships.assignedBy}
-                      value={summarize(assignerFilter, assigners)}
-                      open={open}
-                      toggle={toggle}
-                      onClear={() => setAssignerFilter([])}
-                    />
-                  )}
-                >
-                  {({ close }) => (
-                    <SectionedMultiSelect
-                      sections={[{ items: assigners }]}
-                      value={assignerFilter}
-                      onApply={(v) => {
-                        setAssignerFilter(v);
-                        close();
-                      }}
-                      searchable
-                      searchPlaceholder={t("Search Assigners...")}
-                    />
-                  )}
-                </Dropdown>
-
-                {hasFilters && (
-                  <button className="filter-clear-link" onClick={clearFilters}>
-                    {t("Clear Filters")}
-                  </button>
-                )}
-              </div>
+              <AppliedFilters fields={filterFields} onClearAll={clearFilters} />
 
               {/* The table fills the row and only scrolls sideways below the
                   sum of its column widths — the shared `--table-min` machinery,

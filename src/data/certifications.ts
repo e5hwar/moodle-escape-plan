@@ -74,9 +74,12 @@ export type Certification = {
   /** Spanish halves of Name and Description (blank falls back to English). */
   nameEs?: string;
   descriptionEs?: string;
-  /** Additional Info › Announcement, EN and ES. */
-  announcement?: string;
-  announcementEs?: string;
+  /** Additional Info › Announcement (PRD-616), EN and ES, both rich text:
+   *  the banner on the Path and the pop-up text in its description modal. */
+  announcementBanner?: string;
+  announcementBannerEs?: string;
+  announcementPopup?: string;
+  announcementPopupEs?: string;
   /** Spanish Keywords, split on commas like `keywords`. */
   keywordsEs?: string[];
   /** The Deep Link slug. Absent → the slugified name (what the seed uses). */

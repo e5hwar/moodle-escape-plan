@@ -1,12 +1,11 @@
 import { useDsText } from "../designSystem";
+import { FILTER_TIPS } from "../data/filterTips";
 import { useEffect, useMemo, useState } from "react";
 import { tasks as taskLibrary, type Task, type TaskType } from "../data/tasks";
 import { certifications } from "../data/certifications";
 import { PrmModal } from "./PrmModal";
 import { TableCols } from "./TableCols";
-import { Dropdown } from "./Dropdown";
-import { PillTrigger, SectionedMultiSelect, summarize } from "./Filters";
-import { FILTER_TIPS } from "../data/filterTips";
+import { AppliedFilters, FilterButton, type FilterField } from "./FilterBar";
 import {
   CheckIcon,
   CheckboxDashIcon,
@@ -20,7 +19,7 @@ import { certIndustryText } from "../data/industries";
 import { AUDIENCE_ALL_USERS, audienceOf } from "../data/filters";
 
 /* Select Tasks — Figma 682:2321. A compact version of the Tasks page table
- * inside the shared PrmModal shell: search bar, filter pills, a table carrying
+ * inside the shared PrmModal shell: search bar + Filter bar, a table carrying
  * the Tasks table's column names (Task Name, Type, Certifications, Date
  * Modified) with a select-all header, and pagination, with Cancel / Continue in the modal's own footer.
  *
@@ -106,9 +105,9 @@ export function SelectTasksModal({
   const t = useDsText();
   const [query, setQuery] = useState("");
   /* Opens pre-filtered to the Task types that award Skills — Hands-On and
-     Quiz. Clearing the pill reveals xAPI and Resources. */
+     Quiz. Clearing the filter reveals xAPI and Resources. */
   const [types, setTypes] = useState<string[]>(["Hands-On Task", "Quiz"]);
-  /* Figma 1138:1119 draws this pill APPLIED with "Visible": the picker opens
+  /* Figma 1138:1119 draws this filter APPLIED with "Visible": the picker opens
      showing only Tasks learners can currently see. Clearing it reveals the
      hidden ones. */
   const [vis, setVis] = useState<string[]>(["Visible"]);
@@ -232,6 +231,13 @@ export function SelectTasksModal({
     };
   }
 
+  const filterFields: FilterField[] = [
+    { key: "types", label: t("Task Type"), tip: FILTER_TIPS.taskPicker.type, groups: [{ items: [...TASK_TYPES] }], value: types, onChange: resetPage(setTypes) },
+    { key: "visibility", label: t("Task Visibility"), tip: FILTER_TIPS.taskPicker.visibility, groups: [{ items: VISIBILITIES }], value: vis, onChange: resetPage(setVis) },
+    { key: "certifications", label: "Certifications", tip: FILTER_TIPS.taskPicker.certifications, groups: [{ items: allCerts }], value: certs, onChange: resetPage(setCerts) },
+    { key: "industries", label: "Industries", tip: FILTER_TIPS.taskPicker.industry, groups: [{ items: allIndustries }], value: inds, onChange: resetPage(setInds) },
+  ];
+
   return (
     <PrmModal
       drawer
@@ -247,7 +253,7 @@ export function SelectTasksModal({
         <div className="stm-toolbar">
           {/* The Tasks page's own search bar (as Add Requirement uses it):
               Enter applies the query, and a picked Certification / Type
-              suggestion lands on the pill below. */}
+              suggestion lands on its filter. */}
           <div className="toolbar">
             <TasksSearch
               certifications={certs}
@@ -260,115 +266,20 @@ export function SelectTasksModal({
                 setPage(1);
               }}
             />
+            <FilterButton fields={filterFields} />
           </div>
 
-          <div className="filters stm-filters">
-            <Dropdown
-              width={220}
-              trigger={({ open, toggle: tg }) => (
-                <PillTrigger
-                  label={t("Task Type")}
-                  tip={FILTER_TIPS.taskPicker.type}
-                  /* Only four short types, so name them ("Hands-On Task, Quiz")
-                     rather than the shared "2 Selected" — in menu order. */
-                  value={
-                    types.length > 1 && types.length < TASK_TYPES.length
-                      ? TASK_TYPES.filter((t) => types.includes(t)).join(", ")
-                      : summarize(types, TASK_TYPES)
-                  }
-                  open={open}
-                  toggle={tg}
-                  onClear={() => resetPage(setTypes)([])}
-                />
-              )}
-            >
-              {({ close }) => (
-                <SectionedMultiSelect
-                  sections={[{ items: [...TASK_TYPES] }]}
-                  value={types}
-                  onApply={(v) => {
-                    resetPage(setTypes)(v);
-                    close();
-                  }}
-                />
-              )}
-            </Dropdown>
-
-            <Dropdown
-              width={200}
-              trigger={({ open, toggle: tg }) => (
-                <PillTrigger
-                  label={t("Task Visibility")}
-                  tip={FILTER_TIPS.taskPicker.visibility}
-                  value={summarize(vis, VISIBILITIES)}
-                  open={open}
-                  toggle={tg}
-                  onClear={() => resetPage(setVis)([])}
-                />
-              )}
-            >
-              {({ close }) => (
-                <SectionedMultiSelect
-                  sections={[{ items: VISIBILITIES }]}
-                  value={vis}
-                  onApply={(v) => {
-                    resetPage(setVis)(v);
-                    close();
-                  }}
-                />
-              )}
-            </Dropdown>
-
-            <Dropdown
-              width={260}
-              trigger={({ open, toggle: tg }) => (
-                <PillTrigger
-                  label="Certifications"
-                  tip={FILTER_TIPS.taskPicker.certifications}
-                  value={summarize(certs, allCerts)}
-                  open={open}
-                  toggle={tg}
-                  onClear={() => resetPage(setCerts)([])}
-                />
-              )}
-            >
-              {({ close }) => (
-                <SectionedMultiSelect
-                  sections={[{ items: allCerts }]}
-                  value={certs}
-                  onApply={(v) => {
-                    resetPage(setCerts)(v);
-                    close();
-                  }}
-                />
-              )}
-            </Dropdown>
-
-            <Dropdown
-              width={300}
-              trigger={({ open, toggle: tg }) => (
-                <PillTrigger
-                  label="Industries"
-                  tip={FILTER_TIPS.taskPicker.industry}
-                  value={summarize(inds, allIndustries)}
-                  open={open}
-                  toggle={tg}
-                  onClear={() => resetPage(setInds)([])}
-                />
-              )}
-            >
-              {({ close }) => (
-                <SectionedMultiSelect
-                  sections={[{ items: allIndustries }]}
-                  value={inds}
-                  onApply={(v) => {
-                    resetPage(setInds)(v);
-                    close();
-                  }}
-                />
-              )}
-            </Dropdown>
-          </div>
+          <AppliedFilters
+            fields={filterFields}
+            onClearAll={() => {
+              setTypes([]);
+              setVis([]);
+              setCerts([]);
+              setInds([]);
+              setPage(1);
+            }}
+            className="stm-filters"
+          />
         </div>
 
         <div className="stm-table-wrap">

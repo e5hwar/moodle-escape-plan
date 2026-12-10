@@ -1,4 +1,5 @@
 import { useDsText, menuGap } from "../designSystem";
+import { FILTER_TIPS } from "../data/filterTips";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   users as allUsers,
@@ -18,13 +19,12 @@ import { attemptsTaken, grantAttempts, revokePurchase, useAttemptStore } from ".
 import { todayIso, CURRENT_ADMIN } from "../data/certPurchases";
 import { isPaid, taskById, useLiveTasks, type Task } from "../data/tasks";
 import {
-  UsersFilters,
+  useUsersFilterFields,
   UsersEditColumns,
-  MultiPill,
   type UserFilterState,
 } from "./UsersFilters";
 import { orderedColumns } from "./Filters";
-import { FILTER_TIPS } from "../data/filterTips";
+import { AppliedFilters, FilterButton, type FilterField } from "./FilterBar";
 import { EntitySearch, type SearchScope } from "./UsersSearch";
 import { SortIcon, AddIcon, RowKebabIcon, MenuLockIcon, PagePrevIcon, PageNextIcon } from "./icons";
 import { GrantAttemptsModal } from "./GrantAttemptsModal";
@@ -289,6 +289,33 @@ export function QuizPurchasersPage({
     },
   ];
 
+  /* Quiz Name leads, as on Quiz Attempts; Access, Platform and Refunded follow
+     the shared Users fields. No Role / Goal / Industry Preference here. */
+  const list = (key: string, label: string, items: string[], value: string[], onChange: (v: string[]) => void, searchable?: boolean): FilterField => ({
+    key,
+    label,
+    groups: [{ items }],
+    value,
+    onChange,
+    searchable,
+  });
+  const filterFields = useUsersFilterFields(filters, setFilters, {
+    leading: [{ ...list("quizzes", "Quiz Name", quizOptions, quizzes, setQuizzes, true), tip: FILTER_TIPS.whoPaid.quiz }],
+    extra: [
+      { ...list("access", "Access", ACCESS_OPTIONS, accessTypes, setAccessTypes), tip: FILTER_TIPS.whoPaid.access },
+      { ...list("platforms", "Platform", [...PURCHASE_PLATFORMS], platforms, setPlatforms), tip: FILTER_TIPS.whoPaid.platform },
+      { ...list("refunds", "Refunded", REFUND_OPTIONS, refunds, setRefunds), tip: FILTER_TIPS.whoPaid.refunded },
+    ],
+    more: [],
+  });
+  function clearFilters() {
+    setFilters(EMPTY_FILTERS);
+    setQuizzes([]);
+    setAccessTypes([]);
+    setPlatforms([]);
+    setRefunds([]);
+  }
+
   const filtered = useMemo(() => {
     const q = committedQuery.trim().toLowerCase();
     return rows.filter(({ u, p }) => {
@@ -384,63 +411,18 @@ export function QuizPurchasersPage({
           <div className="tasks-row">
             <div className="tasks-content">
               <div className="toolbar">
-                {/* The shared page search — its scopes feed the Filters-row
-                    pills below, exactly as on Quiz Attempts. */}
+                {/* The shared page search — its scopes feed the Filter bar
+                    fields below, exactly as on Quiz Attempts. */}
                 <EntitySearch
                   scopes={scopes}
                   placeholder={t("Search Users by Name, Email, or Phone...")}
                   query={committedQuery}
                   onCommit={setCommittedQuery}
                 />
+                <FilterButton fields={filterFields} />
               </div>
 
-              <UsersFilters
-                filters={filters}
-                setFilters={setFilters}
-                leading={
-                  <MultiPill
-                    label={t("Quiz Name")}
-                    all={quizOptions}
-                    value={quizzes}
-                    onApply={setQuizzes}
-                    searchable
-                    searchPlaceholder={t("Search Quizzes...")}
-                    width={300}
-                    tip={FILTER_TIPS.whoPaid.quiz}
-                  />
-                }
-                extra={
-                  <>
-                    <MultiPill
-                      label="Access"
-                      all={ACCESS_OPTIONS}
-                      value={accessTypes}
-                      onApply={setAccessTypes}
-                      tip={FILTER_TIPS.whoPaid.access}
-                    />
-                    <MultiPill
-                      label="Platform"
-                      all={PURCHASE_PLATFORMS}
-                      value={platforms}
-                      onApply={setPlatforms}
-                    />
-                    <MultiPill
-                      label="Refunded"
-                      all={REFUND_OPTIONS}
-                      value={refunds}
-                      onApply={setRefunds}
-                    />
-                  </>
-                }
-                more={[]}
-                extraActive={quizzes.length > 0 || accessTypes.length > 0 || platforms.length > 0 || refunds.length > 0}
-                onClearExtra={() => {
-                  setQuizzes([]);
-                  setAccessTypes([]);
-                  setPlatforms([]);
-                  setRefunds([]);
-                }}
-              />
+              <AppliedFilters fields={filterFields} onClearAll={clearFilters} />
 
               <div className="table-xscroll" style={{ "--table-min": `${tableMin}px` } as React.CSSProperties}>
                 <table className="table table-head">

@@ -7,7 +7,6 @@ export type QuestionType =
   | "True/False"
   | "Match the following"
   | "Short answer"
-  | "File upload"
   | "Linear scale";
 
 /* Two states, not three. A "Draft" status existed until 2026-09-16 — ~7% of the
@@ -20,7 +19,7 @@ export type QuestionStatus = "Active" | "Archived";
 
 // Backend authoring type → short label shown in the table.
 // Multiple choice and Multiple select are both MCQ on the backend.
-export type ShortQuestionType = "MCQ" | "T/F" | "Match" | "Short" | "File" | "Scale";
+export type ShortQuestionType = "MCQ" | "T/F" | "Match" | "Short" | "Scale";
 
 export function shortQuestionType(type: QuestionType): ShortQuestionType {
   switch (type) {
@@ -30,8 +29,6 @@ export function shortQuestionType(type: QuestionType): ShortQuestionType {
       return "Match";
     case "Short answer":
       return "Short";
-    case "File upload":
-      return "File";
     case "Linear scale":
       return "Scale";
     default:
@@ -47,7 +44,6 @@ const LONG_BY_SHORT: Record<ShortQuestionType, string> = {
   Match: "Match the Following",
   Short: "Short Answer",
   Scale: "Linear Scale",
-  File: "File Upload",
 };
 
 /** Full type names in the order the Question Bank filters list them. */
@@ -57,7 +53,6 @@ export const QUESTION_TYPE_OPTIONS: string[] = [
   "Match the Following",
   "Short Answer",
   "Linear Scale",
-  "File Upload",
 ];
 
 export function longQuestionType(type: QuestionType): string {
@@ -69,14 +64,13 @@ export function longQuestionType(type: QuestionType): string {
    is open. Multiple Choice covers Multiple select — the editor's Answers
    control switches between single and multiple. Letters avoid the page's own
    C (create) and A (add category), so "Match the Following" takes F for
-   "Following" and "File Upload" takes U for "Upload". */
+   "Following". */
 const TYPE_MENU_SHORTCUTS: [QuestionType, string][] = [
   ["Multiple choice", "M"],
   ["True/False", "T"],
   ["Match the following", "F"],
   ["Short answer", "S"],
   ["Linear scale", "L"],
-  ["File upload", "U"],
 ];
 
 export const QUESTION_TYPE_MENU: {
@@ -89,7 +83,7 @@ export const QUESTION_TYPE_MENU: {
   shortcut,
 }));
 
-// Short answer, File upload and Linear scale are always ungraded in V1.
+// Short answer and Linear scale are always ungraded in V1.
 export function supportsGrading(type: QuestionType): boolean {
   return (
     type === "Multiple choice" ||
@@ -134,9 +128,6 @@ export type Question = {
   pairs?: MatchPair[]; // Match the following
   matchGrading?: MatchGradingMode;
   scale?: { min: number; max: number; minLabel?: string; maxLabel?: string };
-  /* Left out when the question takes the system-wide default
-     (`FILE_UPLOAD_DEFAULTS`) — read it through `fileRulesOf`. */
-  fileRules?: { maxFiles: number; maxSizeMb: number };
   feedback?: { correct?: string; partial?: string; incorrect?: string };
 };
 
@@ -146,24 +137,6 @@ export type QuestionSnapshot = Omit<
   Question,
   "id" | "status" | "categoryPath" | "quizzes" | "forms" | "version" | "sessionVersions" | "snapshots"
 >;
-
-/* The system-wide File Upload limit — what every File Upload question allows
-   unless it sets its own. One place, so the editor's defaults, the preview
-   panel and the Select Questions preview can't drift apart. */
-export const FILE_UPLOAD_DEFAULTS = {
-  maxFiles: 1,
-  maxSizeMb: 5,
-  fileTypes: ["JPG", "PNG", "PDF"],
-} as const;
-
-/** A File Upload question's limits — its own, or the system-wide default. */
-export function fileRulesOf(q: Question): { maxFiles: number; maxSizeMb: number; fileTypes: readonly string[] } {
-  return {
-    maxFiles: q.fileRules?.maxFiles ?? FILE_UPLOAD_DEFAULTS.maxFiles,
-    maxSizeMb: q.fileRules?.maxSizeMb ?? FILE_UPLOAD_DEFAULTS.maxSizeMb,
-    fileTypes: FILE_UPLOAD_DEFAULTS.fileTypes,
-  };
-}
 
 /* Sentinel option labels for filtering questions that link nowhere — the same
    trick the Certifications pills use for an unset Career Stage / Type. Figma
@@ -254,7 +227,7 @@ export function selectionLabel(sel: CategorySelection, cats: Category[]): string
 export type QuestionVersion = {
   version: number;
   date: string; // "Jun 12, 2026"
-  /* The same moment with a time on it — "Jun 12, 2026 · 2:14 PM", the stamp
+  /* The same moment with a time on it — "Jun 12, 2026, 2:14 PM", the stamp
      format Quiz Attempts uses. The Version History page's "Edited On" column
      shows this; `date` alone still feeds the list's Created / Last Modified
      columns, which have no room for a time. */
@@ -360,7 +333,6 @@ function editNote(a: Question, b: Question): string {
   if (!same(a.pairs, b.pairs)) return "Edited the pairs";
   if (a.matchGrading !== b.matchGrading) return "Changed the scoring";
   if (!same(a.scale, b.scale)) return "Changed the scale";
-  if (!same(a.fileRules, b.fileRules)) return "Changed the file limits";
   if (!same(a.feedback, b.feedback)) return "Updated feedback";
   if (!!a.otherOption !== !!b.otherOption) return b.otherOption ? "Added an “Other” option" : "Removed the “Other” option";
   if (a.hasSpanish !== b.hasSpanish) return "Updated Spanish translation";
@@ -426,9 +398,6 @@ function versionNotes(q: Question): string[] {
     case "Linear scale":
       notes.push("Changed the scale range", "Updated scale labels");
       break;
-    case "File upload":
-      notes.push("Changed the file limits");
-      break;
   }
   if (q.hasSpanish) notes.push("Added Spanish translation");
   return notes;
@@ -470,7 +439,7 @@ export function versionHistory(q: Question): QuestionVersion[] {
     out.push({
       version: s.version,
       date,
-      stamp: `${date} · ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`,
+      stamp: `${date}, ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`,
       at: s.at,
       author: CURRENT_ADMIN,
       note: s.note,
@@ -563,7 +532,7 @@ function seedHistory(q: Question, top: number): QuestionVersion[] {
       version: v,
       date,
       text,
-      stamp: `${date} · ${editTime(h, v)}`,
+      stamp: `${date}, ${editTime(h, v)}`,
       at: (() => {
         const { hour24, minute } = editClock(h, v);
         return new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour24, minute).getTime();
@@ -1111,12 +1080,9 @@ const AUTHORED: Question[] = [
   Q("Q-10441", "Short answer",
     "In your own words, describe when a system must be repaired rather than retrofitted.",
     "Active", [], {}),
-  Q("Q-10442", "File upload",
-    "Upload a photo of your manifold gauge setup on the practice rig.",
-    "Active", [], {
-      forms: [],
-      fileRules: { maxFiles: 3, maxSizeMb: 25 },
-    }),
+  Q("Q-10442", "Short answer",
+    "Describe how you connect a manifold gauge set to the practice rig.",
+    "Active", [], {}),
   // Beyond first page, for pagination
   Q("Q-10433", "Multiple choice",
     "Which color-coded cylinder is used for R-22 recovery?",
@@ -1227,10 +1193,9 @@ const AUTHORED: Question[] = [
     "What would you improve about this Task?", {
       forms: ["HVAC Field Tools — Quick Pulse"],
     }),
-  FQ("Q-10457", "File upload",
-    "Upload a photo of your tool kit (optional).", {
+  FQ("Q-10457", "Short answer",
+    "Anything else you'd like to tell us about this Task?", {
       forms: ["HVAC Field Tools — Quick Pulse"],
-      fileRules: { maxFiles: 3, maxSizeMb: 10 },
     }),
   FQ("Q-10458", "Multiple choice",
     "Was the assignment clear and easy to follow?", {
@@ -1360,7 +1325,7 @@ const FILLER_TEMPLATES: [QuestionType, (sub: string, cat: string, on: string) =>
   ["Multiple choice", (sub, _c, on) => `What is the most common ${sub} failure mode on ${on}?`],
   ["Linear scale", (sub, _c, on) => `How confident are you servicing ${sub} on ${on} unsupervised?`],
   ["Multiple choice", (sub, _c, on) => `Which safety precaution is mandatory before servicing ${sub} on ${on}?`],
-  ["File upload", (sub, _c, on) => `Upload a photo of your completed ${sub} work on ${on}.`],
+  ["Short answer", (sub, _c, on) => `Describe how you check your completed ${sub} work on ${on}.`],
   ["Multiple choice", (sub, _c, on) => `Which reading shows ${sub} is within specification on ${on}?`],
 ];
 
@@ -1408,8 +1373,6 @@ function fillerOptions(type: QuestionType, sub: string, turn: number): Partial<Q
       };
     case "Linear scale":
       return { scale: { min: 1, max: 5, minLabel: "Not confident", maxLabel: "Very confident" } };
-    case "File upload":
-      return { fileRules: { maxFiles: 3, maxSizeMb: 10 } };
     default:
       return {};
   }

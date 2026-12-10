@@ -21,7 +21,7 @@ import { CopiedToast } from "./CopiedToast";
 import { useToast } from "./useToast";
 import { CancelSubscriptionModal, EditUserModal } from "./UserProfilePage";
 import {
-  UsersFilters,
+  useUsersFilterFields,
   UsersEditColumns,
   type UserColumnKey,
   type UserColumnState,
@@ -36,6 +36,7 @@ import { NoteChevronIcon, SortIcon, RowEditIcon, RowKebabIcon, MenuEnterIcon, Me
 import { TableCols } from "./TableCols";
 import { TableEmpty } from "./TableEmpty";
 import { SubscriptionPill } from "./SubscriptionPill";
+import { AppliedFilters, FilterButton } from "./FilterBar";
 
 const PAGE_SIZE = 50;
 
@@ -93,7 +94,7 @@ function LastAccessCell({ userId, iso, salt }: { userId: string; iso: string; sa
   if (!iso) return null;
   const at = accessMoment(userId, iso, salt);
   const tz = "America/New_York";
-  const tip = `${at.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: tz })} · ${at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz })} ET`;
+  const tip = `${at.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: tz })}, ${at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz })} ET`;
   return <span title={tip}>{formatDaysAgo(iso)}</span>;
 }
 
@@ -260,6 +261,7 @@ export function UsersPage({
     restored?.filters ??
       (initialCompanyFilter ? { ...EMPTY_FILTERS, companies: [initialCompanyFilter] } : EMPTY_FILTERS),
   );
+  const filterFields = useUsersFilterFields(filters, setFilters);
   // Search bar: committedQuery only changes on Enter. The company filter is shared
   // with the Filters row (filters.companies) and applies immediately.
   const [committedQuery, setCommittedQuery] = useState(restored?.query ?? "");
@@ -490,9 +492,10 @@ export function UsersPage({
                       query={committedQuery}
                       onCommit={setCommittedQuery}
                     />
+                    <FilterButton fields={filterFields} />
                   </div>
 
-                  <UsersFilters filters={filters} setFilters={setFilters} />
+                  <AppliedFilters fields={filterFields} onClearAll={() => setFilters(EMPTY_FILTERS)} />
                 </div>
 
                 <table ref={head.theadRef} className="table table-head">

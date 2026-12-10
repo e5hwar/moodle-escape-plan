@@ -1,0 +1,317 @@
+/* Certificate Template Builder (CertTemplateBuilder.tsx) — layout B: the
+   Certificate fills a well, the selected field carries a floating toolbar.
+   Built from existing parts: page header (.rvc-crumbs/.tasks-header), the
+   rich-text toolbar's groups and buttons, the .u-menu chrome for the
+   toolbar's floating shell, and the shared .wizard-footer. */
+
+.cb-page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The floating toolbar, the empty-canvas hint and the colour popover's
+   insides wear each design system's MENU shell and ink (user, 2026-12-07:
+   follow the DS), so they match the Font/Weight/Size and row menus beside
+   them. Play Area (and Lab, which keeps Play's menus) is the default. */
+.cb-page {
+  --cb-shell-bg: linear-gradient(rgba(115, 115, 115, 0.15), rgba(115, 115, 115, 0.15)), #0d0d0d;
+  --cb-shell-border: 0.5px solid #404040;
+  --cb-shell-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  --cb-hairline: 0.5px solid #404040;
+  --cb-line: #404040;
+  --cb-ink: #fff;
+  --cb-ink-muted: #a8a8a8;
+  --cb-ink-faint: #7a7a7a;
+  --cb-ink-off: #404040;
+  --cb-open-bg: rgba(115, 115, 115, 0.2);
+  --cb-ring-gap: #0d0d0d;
+}
+html[data-ds="skillcat"] .cb-page {
+  --cb-shell-bg: var(--sc-surface-menu);
+  --cb-shell-border: 1px solid var(--sc-border-default);
+  --cb-shell-shadow: var(--sc-shadow-menu);
+  --cb-hairline: 1px solid var(--sc-border-default);
+  --cb-line: var(--sc-border-default);
+  --cb-ink: var(--sc-text-primary);
+  --cb-ring-gap: var(--sc-surface-menu);
+}
+html[data-ds="light"] .cb-page {
+  --cb-shell-bg: #fff;
+  --cb-shell-border: 1px solid #dcdcdc;
+  --cb-shell-shadow: 0 12px 32px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
+  --cb-hairline: 1px solid #dcdcdc;
+  --cb-line: #dcdcdc;
+  --cb-ink: #161616;
+  --cb-ink-muted: #5c5c5c;
+  --cb-ink-faint: #8a8a8a;
+  --cb-ink-off: #b0b0b0;
+  --cb-open-bg: #ebebeb;
+  --cb-ring-gap: #fff;
+}
+
+.cb-main {
+  min-height: 0;
+}
+
+.cb-main > .tasks-header {
+  margin-bottom: 24px;
+}
+
+/* The well: the soft 10% panel wash the review console's media sits on. The
+   Certificate is centred inside its 32px inset. */
+.cb-well {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: rgba(122, 122, 122, 0.1);
+  padding: 32px;
+  box-sizing: border-box;
+  /* contentRect excludes padding, which is what the fit needs. */
+}
+
+.cb-stage {
+  position: relative;
+  flex: none;
+}
+
+.cb-canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 2px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  user-select: none;
+}
+
+.cb-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+/* A placed field: centred on its point, dashed so it reads as movable, the
+   move cursor on hover. Selected = solid accent edge. */
+.cb-field {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  line-height: 1.2;
+  padding: 2px 6px;
+  font-family: var(--font-sans);
+  cursor: move;
+  outline: 1px dashed rgba(122, 122, 122, 0.6);
+  outline-offset: 0;
+  border-radius: 2px;
+  touch-action: none;
+}
+
+.cb-field:hover {
+  outline-color: #a8a8a8;
+}
+
+.cb-field.is-selected,
+.cb-field:focus-visible {
+  outline: 1px solid #f05523;
+}
+
+.cb-field--qr {
+  padding: 2px;
+  line-height: 0;
+}
+
+/* The QR Code's resize handles: a corner square on each corner of the
+   selected outline. Text fields have none (their size is the dropdown). */
+.cb-handle {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border: 1px solid #f05523;
+  border-radius: 1px;
+  background: #fff;
+  box-sizing: border-box;
+  touch-action: none;
+}
+.cb-handle--nw { left: -4px; top: -4px; cursor: nwse-resize; }
+.cb-handle--se { right: -4px; bottom: -4px; cursor: nwse-resize; }
+.cb-handle--ne { right: -4px; top: -4px; cursor: nesw-resize; }
+.cb-handle--sw { left: -4px; bottom: -4px; cursor: nesw-resize; }
+
+/* Snap-to-centre guide while dragging. */
+.cb-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: #f05523;
+  pointer-events: none;
+}
+
+.cb-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* On the .u-menu chrome, so it reads on a light or dark image alike. */
+.cb-empty-pill {
+  padding: 8px 12px;
+  border: var(--cb-shell-border);
+  border-radius: 8px;
+  background: var(--cb-shell-bg);
+  box-shadow: var(--cb-shell-shadow);
+  color: var(--cb-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* The floating toolbar: the rich-text toolbar's groups on the .u-menu shell. */
+.rte-toolbar.cb-toolbar {
+  position: absolute;
+  z-index: 20;
+  flex-wrap: nowrap;
+  padding: 8px 4px;
+  border: var(--cb-shell-border);
+  border-radius: 8px;
+  background: var(--cb-shell-bg);
+  box-shadow: var(--cb-shell-shadow);
+  white-space: nowrap;
+}
+
+.cb-toolbar .rte-group {
+  height: 24px;
+}
+
+.cb-toolbar .rte-btn:disabled {
+  color: var(--cb-ink-off);
+  cursor: not-allowed;
+}
+
+.cb-hash {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12px;
+  color: var(--cb-ink-faint);
+}
+
+.cb-hex {
+  flex: 1;
+  /* No intrinsic width: the input's default ~20ch would make the max-content
+     .u-menu wider than the swatch grid and leave a gap on the right. */
+  width: 0;
+  min-width: 0;
+  height: 30px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--cb-ink);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12px;
+}
+
+.cb-hex:focus {
+  outline: none;
+  border-radius: 4px;
+  background: var(--cb-open-bg);
+}
+
+/* Font: the rich-text toolbar's block-format trigger. */
+.cb-font {
+  height: 22px;
+  padding: 0 4px;
+}
+.cb-font[aria-expanded="true"],
+.cb-color-btn.is-open {
+  background: var(--cb-open-bg);
+  color: var(--cb-ink);
+}
+
+.cb-color-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 4px;
+  color: var(--cb-ink-muted);
+}
+.cb-color-btn:hover {
+  color: var(--cb-ink);
+}
+
+.cb-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 0.5px solid var(--cb-ink-faint);
+  box-sizing: border-box;
+  flex: none;
+}
+.cb-dot--lg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Colour popover: preset dots over a hex field. */
+.u-menu.cb-color-pop {
+  padding: 12px;
+  gap: 12px;
+}
+/* 8 across, no group labels (user, 2026-12-07). */
+.cb-swatches {
+  display: grid;
+  grid-template-columns: repeat(8, 18px);
+  gap: 6px;
+}
+.cb-preset {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 0.5px solid rgba(122, 122, 122, 0.6);
+  box-sizing: border-box;
+}
+.cb-preset:hover {
+  box-shadow: 0 0 0 2px var(--cb-ring-gap), 0 0 0 3px var(--cb-ink-faint);
+}
+.cb-preset.is-current {
+  box-shadow: 0 0 0 2px var(--cb-ring-gap), 0 0 0 3px var(--cb-ink);
+}
+.cb-hex-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: var(--cb-hairline);
+}
+.cb-hex-field {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--cb-line);
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+.cb-hex-field:focus-within {
+  border-color: var(--field-focus, var(--cb-ink));
+}
+.cb-hex:focus {
+  background: transparent;
+}

@@ -1,4 +1,5 @@
 import { useDsText, menuGap } from "../designSystem";
+import { FILTER_TIPS } from "../data/filterTips";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   users as allUsers,
@@ -19,13 +20,12 @@ import {
 } from "../data/certPurchases";
 import { getLiveCerts, type Certification } from "../data/certifications";
 import {
-  UsersFilters,
+  useUsersFilterFields,
   UsersEditColumns,
-  MultiPill,
   type UserFilterState,
 } from "./UsersFilters";
 import { orderedColumns } from "./Filters";
-import { FILTER_TIPS } from "../data/filterTips";
+import { AppliedFilters, FilterButton } from "./FilterBar";
 import { PrmModal } from "./PrmModal";
 import { SelectGrantUsersModal } from "./GrantAttemptsModal";
 import { EntitySearch, type SearchScope } from "./UsersSearch";
@@ -264,6 +264,21 @@ export function CertPurchasersPage({
     },
   ];
 
+  /* Certification leads, as on the quiz Who Paid page; Access follows the
+     shared Users fields. No Role / Goal / Industry Preference here. */
+  const filterFields = useUsersFilterFields(filters, setFilters, {
+    leading: [
+      { key: "certs", label: "Certification", tip: FILTER_TIPS.whoPaid.certification, groups: [{ items: certOptions }], value: certNames, onChange: setCertNames, searchable: true },
+    ],
+    extra: [{ key: "access", label: "Access", tip: FILTER_TIPS.whoPaid.access, groups: [{ items: ACCESS_OPTIONS }], value: accessTypes, onChange: setAccessTypes }],
+    more: [],
+  });
+  function clearFilters() {
+    setFilters(EMPTY_FILTERS);
+    setCertNames([]);
+    setAccessTypes([]);
+  }
+
   const filtered = useMemo(() => {
     const q = committedQuery.trim().toLowerCase();
     return rows.filter(({ u, p }) => {
@@ -387,47 +402,18 @@ export function CertPurchasersPage({
           <div className="tasks-row">
             <div className="tasks-content">
               <div className="toolbar">
-                {/* The shared page search — its scopes feed the Filters-row
-                    pills below, exactly as on the quiz Who Paid page. */}
+                {/* The shared page search — its scopes feed the Filter bar
+                    fields below, exactly as on the quiz Who Paid page. */}
                 <EntitySearch
                   scopes={scopes}
                   placeholder={t("Search Users by Name, Email, or Phone...")}
                   query={committedQuery}
                   onCommit={setCommittedQuery}
                 />
+                <FilterButton fields={filterFields} />
               </div>
 
-              <UsersFilters
-                filters={filters}
-                setFilters={setFilters}
-                leading={
-                  <MultiPill
-                    label="Certification"
-                    all={certOptions}
-                    value={certNames}
-                    onApply={setCertNames}
-                    searchable
-                    searchPlaceholder={t("Search Certifications...")}
-                    width={300}
-                    tip={FILTER_TIPS.whoPaid.certification}
-                  />
-                }
-                extra={
-                  <MultiPill
-                    label="Access"
-                    all={ACCESS_OPTIONS}
-                    value={accessTypes}
-                    onApply={setAccessTypes}
-                    tip={FILTER_TIPS.whoPaid.access}
-                  />
-                }
-                more={[]}
-                extraActive={certNames.length > 0 || accessTypes.length > 0}
-                onClearExtra={() => {
-                  setCertNames([]);
-                  setAccessTypes([]);
-                }}
-              />
+              <AppliedFilters fields={filterFields} onClearAll={clearFilters} />
 
               <div className="table-xscroll" style={{ "--table-min": `${tableMin}px` } as React.CSSProperties}>
                 <table className="table table-head">

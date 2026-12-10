@@ -1211,6 +1211,9 @@ function AdminApp() {
               onManageProgress={(task) =>
                 setView({ name: "content-overrides", taskId: task.id, origin: "tasks" })
               }
+              onManageCertProgress={(_task, certId) =>
+                setView({ name: "content-overrides", certId, origin: "tasks" })
+              }
               onOpenQuestionBank={() => navigate("question-bank")}
               onOpenSkills={() => navigate("skills")}
               tasks={liveTasks}
@@ -1378,6 +1381,7 @@ function AdminApp() {
         <NewQuestionWizard
           initialCategoryPath={view.categoryPath}
           initialType={view.initialType}
+          forFeedbackForm={!!view.forFormId}
           onCreate={(q) => handleQuestionCreated(q, view.forFormId)}
           onClose={() =>
             view.forFormId

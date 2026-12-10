@@ -1,27 +1,18 @@
 import { useDsText } from "../designSystem";
+import { FILTER_TIPS } from "../data/filterTips";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLiveTasks, subscriptionLabel, taskInCertifications, type Task } from "../data/tasks";
-import { useLiveCerts, CERT_VISIBILITIES, type Certification } from "../data/certifications";
-import { SUBSCRIPTION_OPTIONS, VISIBILITIES } from "../data/filters";
+import { useLiveCerts, type Certification } from "../data/certifications";
+import { SUBSCRIPTION_OPTIONS, VISIBILITIES, TASK_TYPES, useCertificationOptions } from "../data/filters";
 import { TableCols } from "./TableCols";
 import { TableEmpty } from "./TableEmpty";
 import { PrmModal } from "./PrmModal";
-import { Dropdown } from "./Dropdown";
 import {
-  CertificationsPill,
-  PillTrigger,
-  SectionedMultiSelect,
-  TaskTypePill,
-  summarize,
-} from "./Filters";
-import {
-  CareerStagePill,
-  IndustryPill,
-  TypePill,
   certMatches,
+  useCertFilterFields,
   type CertFilterState,
 } from "./CertFilters";
-import { FILTER_TIPS } from "../data/filterTips";
+import { AppliedFilters, FilterButton, type FilterField } from "./FilterBar";
 import {
   CheckIcon,
   RowChevronIcon,
@@ -180,7 +171,8 @@ export function SelectRequirementModal({
   /** Lets confirm go through with nothing ticked — for a picker that also
    *  clears an existing selection. */
   allowEmpty?: boolean;
-  /** At most this many new picks (Content Links' 10-link cap): once reached,
+  /** At most this many new picks (Content Links' 10-link cap, a Lesson's
+   *  10-Task cap): once reached,
    *  unticked rows don't tick. The caller's `header` says why. */
   maxPicks?: number;
   /** Hover line on a locked row — one sentence, or one per row name. */
@@ -328,7 +320,13 @@ export function SelectRequirementModal({
   }
 
   function toggleTask(id: string) {
-    setPickedTasks((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+    setPickedTasks((p) =>
+      p.includes(id)
+        ? p.filter((x) => x !== id)
+        : maxPicks != null && p.length + pickedCerts.length >= maxPicks
+          ? p
+          : [...p, id],
+    );
   }
 
   function toggleCert(id: string) {
@@ -350,6 +348,41 @@ export function SelectRequirementModal({
     setCertFilters((f) => ({ ...f, ...patch }));
     setPage(1);
   }
+
+  /* The Filter bar fields: the Tasks tab offers Task Type, Certifications,
+     Visibility and Requires Subscription?; the Certifications tab Industries,
+     Career Stage, Type and Visibility. */
+  const certOptions = useCertificationOptions();
+  const taskList = (key: keyof TaskFilterState, label: string, items: readonly string[], tip: string): FilterField => ({
+    key,
+    label,
+    tip,
+    groups: [{ items: [...items] }],
+    value: taskFilters[key],
+    onChange: (next: string[]) => setTaskF({ [key]: next }),
+  });
+  const taskFields: FilterField[] = [
+    taskList("types", "Task Type", TASK_TYPES, FILTER_TIPS.taskPicker.type),
+    taskList("certifications", "Certifications", certOptions, FILTER_TIPS.taskPicker.certifications),
+    taskList("visibilities", "Visibility", VISIBILITIES, FILTER_TIPS.taskPicker.visibility),
+    taskList("subscription", "Requires Subscription?", SUBSCRIPTION_OPTIONS, FILTER_TIPS.taskPicker.subscription),
+  ];
+  const certFieldsBase = useCertFilterFields(
+    certFilters,
+    (update) => {
+      setCertFilters(update);
+      setPage(1);
+    },
+    ["creators", "archived", "audience", "trade", "partnership", "setup"],
+  );
+  // A picker narrows the list you choose from, so its lines read "Narrow…".
+  const CERT_PICKER_TIPS: Record<string, string> = {
+    industries: FILTER_TIPS.certPicker.industry,
+    careerStages: FILTER_TIPS.certPicker.careerStage,
+    types: FILTER_TIPS.certPicker.type,
+    visibilities: FILTER_TIPS.certPicker.visibility,
+  };
+  const certFields = certFieldsBase.map((f) => ({ ...f, tip: CERT_PICKER_TIPS[f.key] ?? f.tip }));
 
   function confirm() {
     const picks: RequirementPick[] = [
@@ -431,64 +464,14 @@ export function SelectRequirementModal({
                 }}
               />
             )}
+            <FilterButton fields={tab === "task" ? taskFields : certFields} />
           </div>
 
-          <div className="filters stm-filters">
-            {tab === "task" ? (
-              <>
-                <TaskTypePill
-                  value={taskFilters.types}
-                  onApply={(v) => setTaskF({ types: v })}
-                  tip={FILTER_TIPS.taskPicker.type}
-                />
-                <CertificationsPill
-                  value={taskFilters.certifications}
-                  onApply={(v) => setTaskF({ certifications: v })}
-                  tip={FILTER_TIPS.taskPicker.certifications}
-                />
-                <ListPill
-                  label="Visibility"
-                  tip={FILTER_TIPS.taskPicker.visibility}
-                  options={VISIBILITIES}
-                  value={taskFilters.visibilities}
-                  onApply={(v) => setTaskF({ visibilities: v })}
-                />
-                <ListPill
-                  label={t("Requires Subscription?")}
-                  tip={FILTER_TIPS.taskPicker.subscription}
-                  options={SUBSCRIPTION_OPTIONS}
-                  value={taskFilters.subscription}
-                  onApply={(v) => setTaskF({ subscription: v })}
-                  width={300}
-                />
-              </>
-            ) : (
-              <>
-                <IndustryPill
-                  value={certFilters.industries}
-                  onApply={(v) => setCertF({ industries: v })}
-                  tip={FILTER_TIPS.certPicker.industry}
-                />
-                <CareerStagePill
-                  value={certFilters.careerStages}
-                  onApply={(v) => setCertF({ careerStages: v })}
-                  tip={FILTER_TIPS.certPicker.careerStage}
-                />
-                <TypePill
-                  value={certFilters.types}
-                  onApply={(v) => setCertF({ types: v })}
-                  tip={FILTER_TIPS.certPicker.type}
-                />
-                <ListPill
-                  label="Visibility"
-                  tip={FILTER_TIPS.certPicker.visibility}
-                  options={CERT_VISIBILITIES}
-                  value={certFilters.visibilities}
-                  onApply={(v) => setCertF({ visibilities: v })}
-                />
-              </>
-            )}
-          </div>
+          <AppliedFilters
+            className="stm-filters"
+            fields={tab === "task" ? taskFields : certFields}
+            onClearAll={() => (tab === "task" ? setTaskF(NO_TASK_FILTERS) : setCertF(NO_CERT_FILTERS))}
+          />
         </div>
 
         <div className="stm-table-wrap">
@@ -765,48 +748,3 @@ function Th({
   );
 }
 
-/* A plain fixed-option filter pill (Visibility, Requires Subscription?) — the
-   tables keep these under More Filters; here each is a pill of its own. Same
-   Dropdown + PillTrigger + checklist body as every filter pill. */
-function ListPill({
-  label,
-  tip,
-  options,
-  value,
-  onApply,
-  width = 220,
-}: {
-  label: string;
-  tip: string;
-  options: readonly string[];
-  value: string[];
-  onApply: (v: string[]) => void;
-  width?: number;
-}) {
-  return (
-    <Dropdown
-      width={width}
-      trigger={({ open, toggle }) => (
-        <PillTrigger
-          label={label}
-          tip={tip}
-          value={summarize(value, [...options])}
-          open={open}
-          toggle={toggle}
-          onClear={() => onApply([])}
-        />
-      )}
-    >
-      {({ close }) => (
-        <SectionedMultiSelect
-          sections={[{ items: [...options] }]}
-          value={value}
-          onApply={(v) => {
-            onApply(v);
-            close();
-          }}
-        />
-      )}
-    </Dropdown>
-  );
-}

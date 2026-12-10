@@ -95,7 +95,6 @@ export type ResponseAnswer = {
   tfValue?: boolean;
   matches?: { left: string; right: string }[];
   text?: string;
-  files?: { name: string; sizeMb: number }[];
   scaleValue?: number;
 };
 
@@ -343,7 +342,6 @@ function answerFor(
   q: Question,
   qVersion: number,
   r: () => number,
-  i: number,
 ): ResponseAnswer {
   const base = { questionId: q.id, questionVersion: qVersion };
   switch (q.type) {
@@ -386,11 +384,6 @@ function answerFor(
     }
     case "Short answer":
       return { ...base, text: SHORT_SAMPLES[Math.floor(r() * SHORT_SAMPLES.length)] };
-    case "File upload":
-      return {
-        ...base,
-        files: [{ name: `submission-${i}.jpg`, sizeMb: Math.round((r() * 8 + 0.4) * 10) / 10 }],
-      };
   }
 }
 
@@ -427,7 +420,7 @@ function mkResponses(
       // Questions get edited after responses land — some answers stay
       // pinned to the previous Question Bank version.
       const qVersion = q.version > 1 && r() < 0.4 ? q.version - 1 : q.version;
-      answers.push(answerFor(q, qVersion, r, i));
+      answers.push(answerFor(q, qVersion, r));
     }
 
     responses.push({

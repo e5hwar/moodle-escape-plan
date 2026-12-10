@@ -1,4 +1,5 @@
 import { useDsText, menuGap } from "../designSystem";
+import { FILTER_TIPS } from "../data/filterTips";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   getCompanyBilling,
@@ -21,6 +22,7 @@ import {
   getAssignedSalesRep,
   getCompanyPhone,
   isBilledStatus,
+  isOverdueStatus,
   TIERS,
   COMPANY_DEFAULT_COLUMNS,
   COMPANY_OPTIONAL_COLUMNS,
@@ -60,7 +62,8 @@ import {
 } from "./icons";
 import { useCreateShortcut } from "../hooks/useCreateShortcut";
 import {
-  CompanyFilters,
+  useCompanyFilterFields,
+  NO_COMPANY_FILTERS,
   CompanyEditColumnsButton,
   EMPTY_MORE_FILTERS,
   type CompanyFilterState,
@@ -68,7 +71,8 @@ import {
 } from "./CompanyFilters";
 import { orderedColumns } from "./Filters";
 import { CompaniesSearch } from "./CompaniesSearch";
-import { defaultDateRange, dateRangeIncludes, type DateRangeState } from "./DateRangeFilter";
+import { defaultDateRange, dateRangeIncludes, DateRangeButton, type DateRangeState } from "./DateRangeFilter";
+import { AppliedFilters, FilterButton } from "./FilterBar";
 import { useCollapsingHeader } from "../hooks/useCollapsingHeader";
 import { PrmModal } from "./PrmModal";
 import { CopiedToast } from "./CopiedToast";
@@ -133,7 +137,7 @@ function seatChangeIn(c: Company, range: DateRangeState): number {
    rather than repeated between the colgroup and the natural-width sum. */
 const NAME_WIDTH = 220;
 /* Wide enough for the longest status pill: "Free Trial Ends Sep 30, 2026"
-   measures 196px, plus the cell's 12px padding either side, plus slack. The
+   measures 196px ("Past Due · Locks Dec 31, 2026" about the same), plus the cell's 12px padding either side, plus slack. The
    dated pills (652:925) run far longer than the plain ones, and the table's row
    rule clips with an ellipsis rather than wrapping — so a column sized for
    "Active" quietly eats the end of a trial date. */
@@ -314,6 +318,7 @@ export function CompaniesPage({ companies, initialQuery = "", pinnedIds = [], re
      movements inside this window. The range always has a value (default Last
      30 Days), so the column always has a window to report on. */
   const [dateRange, setDateRange] = useState<DateRangeState>(() => restore?.dateRange ?? defaultDateRange());
+  const filterFields = useCompanyFilterFields(filters, setFilters);
   const [columns, setColumns] = useState<CompanyColumnState>(restore?.columns ?? COMPANY_DEFAULT_COLUMNS);
   /* Display order of the optional columns, independent of which are switched
      on. It starts at the data module's order, which is what puts Last Access
@@ -459,12 +464,13 @@ export function CompaniesPage({ companies, initialQuery = "", pinnedIds = [], re
   );
 
   // The landing's summary line — the whole book of companies, not the filtered
-  // rows (the pagination footer counts those), and how many of their
-  // subscriptions are Past Due (the status pill's own definition).
+  // rows (the pagination footer counts those), and how many are Past Due and
+  // Locked (the status pill's own definitions).
   const catalog = useMemo(
     () => ({
       companies: companies.length,
       pastDue: companies.filter((c) => getCompanyBilling(c).status === "Past Due").length,
+      locked: companies.filter((c) => getCompanyBilling(c).status === "Locked").length,
     }),
     [companies],
   );
@@ -515,15 +521,15 @@ export function CompaniesPage({ companies, initialQuery = "", pinnedIds = [], re
                   </header>
                   <h1 className="tasks-title">{t("Companies")}</h1>
                   {/* The landing's summary line, in the shape of Figma
-                      1356:1864 ("3210 Tasks · Across 230 Certifications"). The
-                      Past Due half drops out when nothing is overdue. It fades
-                      as the header collapses. */}
+                      1356:1864 ("3210 Tasks · Across 230 Certifications"):
+                      "30 Companies · 2 Past Due · 1 Locked". Each overdue
+                      count drops out at zero. It fades as the header
+                      collapses. */}
                   <p className="tasks-subtitle clh-sub">
                     {t(
                       plural(catalog.companies, "Company", "Companies") +
-                        (catalog.pastDue > 0
-                          ? ` · ${plural(catalog.pastDue, "Subscription", "Subscriptions")} Past Due`
-                          : ""),
+                        (catalog.pastDue > 0 ? ` · ${catalog.pastDue} Past Due` : "") +
+                        (catalog.locked > 0 ? ` · ${catalog.locked} Locked` : ""),
                     )}
                   </p>
 
@@ -540,14 +546,13 @@ export function CompaniesPage({ companies, initialQuery = "", pinnedIds = [], re
                       query={query}
                       onCommit={setQuery}
                     />
+                    {/* Scopes the Seat Changes column, not the rows: always
+                        set, never cleared by "Clear filters". */}
+                    <DateRangeButton value={dateRange} onChange={setDateRange} tip={FILTER_TIPS.companies.dateRange} />
+                    <FilterButton fields={filterFields} />
                   </div>
 
-                  <CompanyFilters
-                    filters={filters}
-                    setFilters={setFilters}
-                    dateRange={dateRange}
-                    setDateRange={setDateRange}
-                  />
+                  <AppliedFilters fields={filterFields} onClearAll={() => setFilters(NO_COMPANY_FILTERS)} />
                 </div>
 
                 <table ref={head.theadRef} className="table table-head">
@@ -710,9 +715,13 @@ export function CompaniesPage({ companies, initialQuery = "", pinnedIds = [], re
           onClose={() => setCancelModal(null)}
           onNavigateToProductConfig={onNavigateToProductConfig}
           onConfirm={(reason) => {
+            const before = getCompanyBilling(cancelModal);
             onUpdateCompany({
               ...cancelModal,
               status: "Cancelled",
+              /* Cancelling ends the subscription, not the debt: the unpaid
+                 invoice keeps the row Past Due / Locked (it outranks Cancels). */
+              pastDueSince: before.pastDueSince || undefined,
               cancelsOn: getCancelEffectiveDate(getCompanyBilling(cancelModal)),
               cancellationReason: reason || undefined,
             });
@@ -991,13 +1000,13 @@ function CompanyActionsMenu({
   /* A cancellation scheduled for cycle end freezes the plan until it takes
      effect — changing it would quietly undo the cancellation — so Manage
      Subscription leaves the menu until then. */
-  const cancelScheduled = status === "Cancelled" && billing.cancelScheduled;
+  const cancelScheduled = billing.cancelling;
   /* A paid subscription can be cancelled whether or not its last invoice was
      paid. Past Due is the case that most often ends in cancellation, and the
      unpaid invoice does not go away with it — the modal's Outstanding Balance
      card says so. Trials, grants and already-cancelled accounts have no
      subscription to end. */
-  const canCancel = status === "Active" || status === "Past Due";
+  const canCancel = !cancelScheduled && (status === "Active" || isOverdueStatus(status));
   // Billing emails address invoices, so an account that is not — and will not
   // again be — invoiced has nothing to manage them for.
   const showBillingEmails = !(
@@ -1403,7 +1412,13 @@ function CancelSubscriptionModal({
             <strong>{company.name}</strong> is {billing.daysPastDue}{" "}
             {billing.daysPastDue === 1 ? "day" : "days"} past due. Cancelling schedules the
             subscription to end with the current billing cycle ({effectiveDate}).
-            Access is cut off on {billing.accessEndsOn} if the outstanding invoice goes unpaid.
+            The dashboard locks on {billing.locksOn} if the outstanding invoice goes unpaid.
+          </p>
+        ) : billing.status === "Locked" ? (
+          <p className="prm-content">
+            <strong>{company.name}</strong> is {billing.daysPastDue} days past due and its
+            dashboard is locked until the outstanding invoice is paid. Cancelling schedules the
+            subscription to end with the current billing cycle ({effectiveDate}).
           </p>
         ) : (
           <p className="prm-content">

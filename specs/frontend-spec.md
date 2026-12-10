@@ -203,7 +203,7 @@ Nothing beyond 1.2.
 
 #### Payments & Integrations
 
-- Price IDs are entered per channel (Apple, Google, Stripe), either as one price for every attempt or as one price per attempt number, the last one covering every later attempt. A paid Quiz needs a Price ID for every enabled channel.
+- Price IDs are entered per channel (Apple, Google, Stripe), either as one price for every attempt or as one price per attempt number, the last one covering every later attempt. Per-attempt pricing allows at most 2 numbered attempts (Attempt 1 and Attempt 2) before *All Subsequent Attempts*, and *Add Attempt Price* disappears once Attempt 2 exists. A paid Quiz needs a Price ID for every enabled channel.
 
 ## 1.5 Hands-On Task
 
@@ -243,11 +243,13 @@ Fixed column: Name.
 
 - One row per purchased attempt. *Purchaser* reads *Self* when the user bought it, otherwise the company that bought it for them. *Refunded* shows the refund date. A refund revokes an unused attempt, and a used one keeps its result (§3.3, §4.3.6).
 - *Grant Additional Attempts* picks users in the Select Users modal, then asks how many attempts to grant. Granted attempts appear as rows with *Access* reading *Free*.
+- Select Users here has an *Attempts* filter. Its options are the numbers of attempts users have made on this Quiz, from lowest to highest, listing only numbers at least one user has. The same filter is on the Select Users modal opened from Quiz Attempts' *Additional Attempts*.
 - *Revoke Access* is disabled on a started or completed attempt.
 
 ### Acceptance Criteria
 
 - Granting two additional attempts to a user adds two granted rows, and the user's remaining attempts rise by two.
+- Filtering Select Users by *2 Attempts* lists only the users whose *Attempts* column reads 2.
 
 ## 1.9 Quiz Attempts
 
@@ -261,6 +263,8 @@ Every column is fixed.
   - *Passed* / *Failed*: By the Quiz's own pass mark and grading model.
   - *In Progress*: While the attempt is open.
   - *In Review*: A proctored attempt awaiting Exam Reviews.
+  - *Rejected*: A proctored or ID-only attempt that Exam Reviews rejected, even if its grade passed. Hovering the pill shows the rejection reason.
+  - *Marked Complete*: A SkillCat Admin marked the Quiz complete for the user (8 Manage Completions). Hovering the pill shows who marked it and when. It is not an attempt: *Attempt*, *Started*, *Reviewed On* and *Duration* are blank, *Completed* is when it was marked, and *Grade* is the grade the completion stands at (the one entered when marking, else the user's previous best; blank if neither). The row has no actions and doesn't count toward the user's attempts. *Mark as Incomplete* removes it.
 - The *Attempt #* Filter Pill is the exception to 0.3 Filter Pills: It offers only the attempt numbers reached on this Quiz.
 - *Additional Attempts* in the header appears only on a free Quiz with a limited number of attempts, and opens *Grant Additional Attempts* (1.8 Who Paid and Additional Attempts). On a paid Quiz, attempts are granted from its Who Paid page.
 - *Delete Attempt* is allowed on any attempt. The confirmation says that the cooldown resets with it. Deleting renumbers the user's later attempts, and deleting a passing attempt recomputes the user's completion from what remains. On a paid Quiz the purchase is kept: Its row on the Who Paid page goes back to *Not Started* and the user can attempt again without paying (1.8 Who Paid and Additional Attempts).
@@ -268,6 +272,7 @@ Every column is fixed.
 ### Acceptance Criteria
 
 - Deleting attempt 2 of 3 renumbers the third to 2.
+- Marking a Quiz complete for a user adds one *Marked Complete* row, and the user's attempts used stays the same.
 
 ---
 
@@ -384,11 +389,13 @@ Create offers *From Scratch*, *Upload Backup* and *CSV Upload* (3.3). Follows 0.
 ### Important Behaviors
 
 - *Short Description* has a character limit and a warning threshold, since it is cut short where it is shown.
+- *Announcement* has two rich text fields: *Banner Text*, shown as a banner on the Path to learners going through the Certification, and *Pop-Up Text*, shown in the description modal that opens from the banner. Both are optional and bilingual. *Pop-Up Text* stays disabled until *Banner Text* has English text; a Certification saved without a banner saves no pop-up. *Banner Text* uses the name limit until its own limit is set.
 - *Deep Link* slug is derived from the name and can be edited. It must be unique across Certifications and must not be one of the app's reserved paths; an invalid or taken slug blocks publishing. A restored backup gets a fresh unique slug (§19.3.5).
 - *Import Courses* copies every Course of each chosen Certification (its Tasks are reused) and adds that Certification itself as an item in the Condition Set. (Example: importing EPA 609 and Brazing Fundamentals adds two Certification items to the set, so both must be completed for the set to be satisfied.) The picker offers every Certification except this one, including archived and hidden ones. In Edit mode with locked criteria, the Condition Sets are left untouched.
 - *Add Existing Tasks* picks from the Tasks library; a Task used elsewhere shows where, and *Preview* on a row opens that Task's Preview Panel over the modal. *Create Task* opens the Task Create page full width; the Task is added to the library and to this Certification.
 - *Access Restriction* on a Task has two options: available only after all, or after any, of the chosen Tasks complete. The choices are the other Tasks in this Certification. The ID Upload Task is always listed first; it can be chosen only once it has been added to this Certification, and until then it is greyed out with the reason beside it. Choosing it makes a Quiz require ID verification. A Task used in an Access Restriction cannot later be hidden or deleted (1.1).
 - Every delete of a Course, Lesson or Task confirms twice.
+- A Lesson holds at most 10 Tasks; the backend enforces the same limit. A full Lesson's *Add Tasks* is disabled with the reason in its hover, and *Add Existing Tasks* into a Lesson says how many slots are left and stops ticking at that number.
 - Publishing needs every Course to hold at least one Lesson or Task, and every Lesson to hold at least one Task. The Create button's hover names each empty one. The last Course can be deleted; publishing is then blocked.
 - Completion: up to four Condition Sets, a limit of this interface rather than the backend. A Certification completes when every item in any one set is complete. Items are Tasks of this Certification or other Certifications, never itself (§7.3.7.1).
 - Once any user has completed the Certification the criteria are locked; editing warns how many users will be recomputed (§7.3.7.3).
@@ -401,6 +408,7 @@ Create offers *From Scratch*, *Upload Backup* and *CSV Upload* (3.3). Follows 0.
 - Importing a Certification adds it as a Condition Set item without removing the items already there.
 - The Add Requirement picker never offers the Certification being edited.
 - An empty Course or Lesson blocks publishing and is named in the Create button's hover.
+- No Lesson can be given an 11th Task, whether it is picked from the library or created.
 - A slug already used by another Certification blocks publishing.
 
 ## 3.3 Upload Backup and CSV Upload
@@ -461,12 +469,14 @@ Prototype Link: Certifications › ⋮ › Archive & Replace
 ### Important Behaviors
 
 - The page takes optional replacement Certifications and an optional replacement alert for users, then archives with a two-step confirm (§7.3.8).
+- The replacement alert is disabled until at least one replacement Certification is picked: it shows only when a Certification is replaced, and archiving alone notifies no one. Clearing every replacement drops the alert from the save. Left blank, users see: "This course has new lessons. Updating may reset some of your progress, since lessons can be added or removed."
 - An archived Certification stays in SkillCat Admin pickers and can still be hidden or shown (3.1). Its menu reads *Manage Archive & Replace Settings*, which reopens this page prefilled.
 - *Unarchive* is a secondary action in the page footer: an explanation, then a confirm. It clears only the archived state; Hidden or Visible stays as it was, and the replacement alert stops.
 
 ### Acceptance Criteria
 
 - An archived Certification that is then hidden is still hidden after Unarchive.
+- Archiving with no replacement saves no replacement alert, even if one was typed before the replacements were cleared.
 
 ---
 
@@ -538,11 +548,13 @@ Follows 0.1 to 0.5. Fixed column: Name.
 - *Export Responses* downloads a CSV of the form's responses.
 - C creates a form; Q on the Create/Edit page opens the add-question menu (0.14 Keyboard Shortcuts, Shared Patterns).
 - A form needs a name, at least one question and at least one trigger to be created.
+- Forms take every question type except File Upload. The Select Questions modal leaves File Upload questions and the File Upload type filter out.
 
 ### Acceptance Criteria
 
 - A Certification already used as a trigger is greyed out in another form's Add Trigger modal.
 - Archiving a form keeps its triggers editable and the form hidden from users.
+- A File Upload question in the Question Bank does not appear in a form's Select Questions modal.
 
 ---
 
@@ -574,6 +586,8 @@ Two screens: the Category View (a Recent row, then an A–Z index of Categories 
 - True/False, ungraded, has no *Correct Answer* field.
 - Match the Following: a right-hand item with no left item is a distractor and is allowed; a left item with no right item blocks saving.
 - Linear Scale: the low end is 0 or 1 and the high end 2 to 10.
+- *Question Type* does not offer File Upload: neither Quizzes nor Feedback Forms take it. Saved File Upload questions can still be edited.
+- *Question Type* marks Short Answer and Linear Scale "Only available on Feedback Forms": Quizzes take graded questions only, and those types can't be graded. Nothing is hidden and no error shows. Opened from a form, the note drops.
 - Question text EN and a Category (or Sub-Category) are required.
 
 ### Acceptance Criteria
@@ -605,7 +619,7 @@ Two screens: the Category View (a Recent row, then an A–Z index of Categories 
 
 # 8 Manage Completions
 
-Prototype Link: Tasks › ⋮ › Manage User Progress (also Certifications › ⋮ › Manage User Progress and Users › ⋮ › Manage Training Progress)
+Prototype Link: Tasks › ⋮ › Manage Progress for Task / Manage Progress for Certification (also Certifications › ⋮ › Manage User Progress and Users › ⋮ › Manage Training Progress)
 
 ### Overview
 
@@ -613,6 +627,8 @@ One page for one user at a time, paired with one Certification or one Task. Ever
 
 ### Important Behaviors
 
+- The Tasks row menu has two items so the page loads one scope at a time: *Manage Progress for Task* pre-selects the Task; *Manage Progress for Certification* pre-selects a Certification the Task is in.
+- On a Task in more than one Certification, *Manage Progress for Certification* swaps the menu for a list of those Certifications; picking one opens the page. On a Task in one Certification it opens that Certification directly. On a Task in none it is disabled with *Not in any Certification*.
 - User + Certification shows a Progress Card for the Certification (its completion state, with *Mark as Complete* / *Mark as Incomplete*) and a table of the Certification's Tasks with the user's progress on each: status, grade, attempts and time, with a flag on any completion a SkillCat Admin set by hand.
 - User + Task shows a Progress Card for that Task (status, grade, attempts and time) with *Mark as Complete* / *Mark as Incomplete*, *View All Attempts* and, on a Quiz with limited attempts, *Grant Additional Attempts*.
 - Changes are held until *Review & Save*: the footer counts them, its Hover Card lists them and can drop any one, and *Review & Save* lists every change for confirmation before applying them together. Held changes stay listed when the SkillCat Admin switches to another Certification or Task.
@@ -647,21 +663,27 @@ Every company has exactly one Status. The table below explains each; the Status 
 |---|---|
 | Active | Paid Subscription with no unpaid invoice. |
 | Pending Payment Setup | Created on Automatic-Payment; the Account Holder has not yet completed checkout. Nothing charged. Stays in this Status indefinitely until checkout completes, then becomes Active. |
-| Past Due | The latest invoice is unpaid past its due date. Becomes Active when paid; becomes Inactive when the grace period ends. |
+| Past Due | An invoice is unpaid 31 to 60 days after it went out (it is due after 30 days, when Stripe marks it past due). The company still has full access. The Status shows the lock date (Example: *Past Due · Locks Jan 7, 2027*). |
+| Locked | The invoice is still unpaid 61 days or more after it went out. The Company Dashboard is blocked until it is paid. |
 | Cancelled | Cancellation requested. Before the effective date the Status reads *Cancels* with the date (Example: *Cancels · 31 Oct 2026*) and the company keeps full access. On and after it, Cancelled. |
 | Free Trial | A Free Trial with no payment method. Its length comes from Product Config. |
 | Trial Expired | A Free Trial that ended without converting. |
 | Free Access | Complimentary Access up to an end date, with the features defined in the B2B Spec (§22.2). |
 | Free Access Ended | Free Access whose end date has passed. |
 
-Billed Statuses are Active, Pending Payment Setup, Past Due and Cancelled. Only these have a *Tier*, *Seats*, *Seat Changes*, *Billing Cycle*, *Payment Method* and *Price*. For every other Status, those columns are empty.
+- The oldest unpaid invoice decides between Past Due and Locked. Paying returns the company to Active, or to *Cancels* if a cancellation is scheduled.
+- When more than one Status fits, the first one wins: Locked, Past Due, *Cancels*, Active. A company with a scheduled cancellation and an unpaid invoice shows Past Due or Locked.
+- The backend can derive Past Due and Locked from the 30-day countdown to the dashboard lock (B2B Spec) or from past-due invoices in the Stripe API.
+
+Billed Statuses are Active, Pending Payment Setup, Past Due, Locked and Cancelled. Only these have a *Tier*, *Seats*, *Seat Changes*, *Billing Cycle*, *Payment Method* and *Price*. For every other Status, those columns are empty.
 
 ### Important Behaviors
 
 - *Seat Changes*: net seats added minus removed inside the selected Date Range. No movement shows empty. Seat Changes is the only thing the Date Range affects; it never filters rows.
 - *Last Access*: the last time any Admin or Manager at the company opened the Company Dashboard.
 - *Cancelled On*: the date a cancellation took effect; empty while still scheduled. *Trial End Date*: Free Trial companies only.
-- The count above the table is the total number of companies and the number Past Due across the whole platform. It does not change as filters or search narrow the table. The Past Due count is hidden at zero.
+- The count above the table is the total number of companies and the number Past Due and Locked across the whole platform (Example: *30 Companies · 2 Past Due · 1 Locked*). It does not change as filters or search narrow the table. Each overdue count is hidden at zero.
+- Status colours: Past Due is yellow and Locked is red. *Free Trial Ends* is purple, so yellow only ever means overdue.
 - *Trade*, *Partnership*, *Assigned CSM* and *Sales Rep* Filter Pills add a *None* value for companies with no value.
 - Default state: no search or filters, Date Range at Last 30 Days, sorted by Last Access with the most recent first and never-accessed companies last. Companies created this session are pinned at the top, newest first, whatever the sort; search and filters still apply to them.
 - *View User's Company* on the Users page opens this list already searched to that company.
@@ -669,7 +691,7 @@ Billed Statuses are Active, Pending Payment Setup, Past Due and Cancelled. Only 
 - *Trade* and *Partnership* filters match a company that has any of the picked values.
 - *Status* matches the Status as it stands today: a Free Access company past its end date matches Free Access Ended, not Free Access. *Cancelled* includes scheduled cancellations.
 - *Tier* sorts by level (Essentials, Growth, Professional). *Trade*, *Partnership*, *Sales Rep* and *CSM* sort alphabetically.
-- Hovering a Status: Past Due shows days past due and the date the company loses access; Cancelled or Cancels shows the cancellation reasons, if any.
+- Hovering a Status: Past Due shows days past due and the lock date; Locked shows days past due and the date it locked; Cancelled or Cancels shows the cancellation reasons, if any.
 - The row quick action is *View Company Dashboard*; Pending Payment Setup rows have none. The row menu depends on Status (9.2).
 - A value removed from a Product Config list disappears from every company, filter and picker at once (13 Product Config).
 
@@ -696,11 +718,11 @@ The row menu changes by Status; unavailable actions are absent, not disabled (0.
 | Delete Company | Pending Payment Setup only |
 | Manage Subscription | Every Status except Pending Payment Setup and a scheduled cancellation (*Cancels*) |
 | Change Account Holder | Every Status except Pending Payment Setup |
-| Manage Billing Emails | Active and Past Due only |
+| Manage Billing Emails | Active, Past Due and Locked only |
 | View Invoices | Any company that has ever had a Subscription, whatever its Status today |
 | View All Employees | Every Status except Pending Payment Setup |
 | View Company Dashboard | Every Status except Pending Payment Setup |
-| Cancel Subscription | Active and Past Due only |
+| Cancel Subscription | Active, Past Due and Locked only, unless a cancellation is already scheduled |
 
 - *Edit Company Details* opens the Company Details fields of 9.3. Nothing else about the company changes.
 - *Change Account Holder* has two outcomes. *Change the Account Holder* moves ownership to another employee, and the current Account Holder stays in the company as an Admin. *Remove from Company & Replace* moves ownership and removes the old Account Holder from the company.
@@ -714,10 +736,10 @@ The row menu changes by Status; unavailable actions are absent, not disabled (0.
 - *Copy Stripe Checkout Link* copies the company's current Stripe Checkout Link. If the earlier link has expired, a new one is generated and that is what gets copied. The company stays Pending Payment Setup for as long as it takes.
 - *Delete Company* is only for a company that was created as Pending Payment Setup and still has no employees beyond the invited Account Holder. A company that reached Pending Payment Setup by converting from another plan never gets Delete. Deleting permanently removes the company and the Account Holder's invitation; the shared Stripe Checkout Link stops working.
 - *Cancel Subscription*:
-  - The dialog explains the consequence: the company keeps full access to the end of the current billing cycle and is not billed after it. Active and Past Due companies get the same dialog.
+  - The dialog explains the consequence: the company keeps full access to the end of the current billing cycle and is not billed after it. A Past Due company's dialog also gives the lock date; a Locked company's says the dashboard stays locked until the invoice is paid.
   - *Cancellation Reason* is optional; more than one may be picked, from the Product Config list. With none picked, nothing shows on the Status hover.
   - *Outstanding Balance* appears only when the company owes something: any unpaid invoice plus prorated charges for seats added this cycle. Seats removed during the cycle give no credit. Cancelling ends the subscription, not the debt: the balance is billed at the end of the period. (This is handled by Stripe when the subscription is cancelled.)
-  - After confirming, the Status reads *Cancels* with the date, the reasons show on hover, and *Cancel Subscription*, *Manage Billing Emails* and *Manage Subscription* leave the menu. On the effective date the Status becomes Cancelled and *Cancelled On* fills in.
+  - After confirming, the Status reads *Cancels* with the date (or stays Past Due or Locked while the invoice is unpaid), the reasons show on hover, and *Cancel Subscription*, *Manage Billing Emails* and *Manage Subscription* leave the menu. On the effective date the Status becomes Cancelled and *Cancelled On* fills in.
 
 ### Acceptance Criteria
 
@@ -725,6 +747,7 @@ The row menu changes by Status; unavailable actions are absent, not disabled (0.
 - With *Change the Account Holder*, the old Account Holder is still in the company as an Admin. With *Remove from Company & Replace*, the old Account Holder is removed from the company.
 - Copying the Stripe Checkout Link after it has expired yields a new link that works; the company is still Pending Payment Setup.
 - Cancelling an Active company sets *Cancels* with the next cycle-end date and the company keeps access until then; backing out of the second confirmation leaves the subscription unchanged.
+- Cancelling a Locked company leaves it Locked, with *Cancel Subscription* and *Manage Subscription* gone from its menu.
 - Cancelling a Past Due company that added seats this cycle shows an Outstanding Balance equal to the unpaid invoice plus the prorated seat charges.
 - A Free Access company that subscribed in the past still has View Invoices; one granted Free Access from the start does not.
 
@@ -748,11 +771,11 @@ Follows 0.8 Create/Edit Pages, Shared Patterns. Nothing is saved until the Skill
 #### Plan
 
 - Defaults: Subscription, on Growth, Monthly, USD, the default price from Product Config for that combination, 1 seat, Automatic-Payment.
-- *Per-Seat Price* is picked from the Product Prices on Stripe for the selected cycle (Monthly or Annual) with a rate in the selected currency; it is required for a Subscription. Changing tier, cycle or currency resets it to the default price from Product Config. If that default is not available in the selected currency, the field is left blank.
+- *Per-Seat Price* is picked from the Product Prices on Stripe for the selected tier and cycle (Monthly or Annual) with a rate in the selected currency; other tiers' prices are not offered; it is required for a Subscription. Changing tier, cycle or currency resets it to the default price from Product Config. If that default is not available in the selected currency, the field is left blank.
 - *Seats*: at least 1 for a Subscription.
 - Free Access needs an *Access End Date* in the future.
 - Preview: for a Subscription, the prorated charge today (fetched from Stripe) for the rest of the current month, then the full charge from the next 1st onward.
-- *Create New Price* creates a price in the Stripe catalogue, available to every company afterwards (§22.3). The SkillCat Admin picks the cycle and enters a rate for one or more currencies; the currency list comes from Stripe and offers USD, CAD and, when the company is on another currency, that one too. Rates are never automatically converted between currencies. At least one currency needs a rate above 0, two decimals at most. Name is optional and internal only. A new price is selected as soon as it is created; if it was created on the other cycle, the form switches to that cycle.
+- *Create New Price* creates a price in the Stripe catalogue, available to every company afterwards (§22.3). The SkillCat Admin picks the tier and cycle and enters a rate for one or more currencies; the currency list comes from Stripe and offers USD, CAD and, when the company is on another currency, that one too. Rates are never automatically converted between currencies. At least one currency needs a rate above 0, two decimals at most. Name is optional and internal only. A new price is selected as soon as it is created; if it was created on another tier or cycle, the form switches to that tier and cycle.
 
 #### Review Page and finish
 
@@ -770,6 +793,7 @@ Follows 0.8 Create/Edit Pages, Shared Patterns. Nothing is saved until the Skill
 ### Acceptance Criteria
 
 - Switching tier from Growth to Professional resets the Per-Seat Price to the Professional default for the selected cycle and currency.
+- With Growth selected, the Per-Seat Price menu lists only Growth prices.
 - A price created on Annual while Monthly is selected switches the form to Annual with the new price selected.
 - Creating an Automatic-Payment Subscription shows the Stripe Checkout Link page and the company is Pending Payment Setup with no subscription yet. Creating a Manual-Invoicing Subscription yields an Active company immediately.
 - Creating a Free Trial yields a trial ending the configured number of days (from Product Config) from today; changing the configured length afterwards does not move it.
@@ -790,7 +814,7 @@ Same fields as the Plan step of 9.3, plus a preview of what changes and what is 
 | Free Trial | Yes | — | Yes |
 | Trial Expired | Yes | No | Yes |
 | Free Access, Free Access Ended | Yes | No | Yes |
-| Active, Past Due | Yes | No | No: the subscription must be cancelled first (§22.2) |
+| Active, Past Due, Locked | Yes | No | No: the subscription must be cancelled first (§22.2) |
 | Cancelled, in effect | Yes | No | Yes |
 
 - A Free Trial is only available to a company that has never had a Subscription or Free Access. A company that has had either cannot be put on a Free Trial.
@@ -801,16 +825,16 @@ Same fields as the Plan step of 9.3, plus a preview of what changes and what is 
 - Converting a Free Trial or Free Access company to an Automatic-Payment Subscription sets the Status to Pending Payment Setup and hands over a Stripe Checkout Link, as in 9.3. Converting to a Manual-Invoicing Subscription sets the Status to Active immediately.
 - Saving on a company whose cancellation has taken effect reactivates it. With Automatic-Payment it goes through Pending Payment Setup and a fresh Stripe Checkout Link; with Manual-Invoicing it goes straight to Active; Free Access is also available.
 - Saving opens a confirmation listing only the fields that change, old and new, with one line underneath: the amount charged immediately and the proration it comes from, or a plain statement that nothing is charged today.
-- A Past Due company stays Past Due after a plan change.
+- A Past Due or Locked company stays Past Due or Locked after a plan change.
 
 ### Acceptance Criteria
 
 - An Active company cannot choose Free Trial or Free Access; a Trial Expired company can choose Subscription or Free Access, not Free Trial.
-- Seats are read-only for an Active, Past Due or Cancelled company and editable for a Free Access company converting to a Subscription.
+- Seats are read-only for an Active, Past Due, Locked or Cancelled company and editable for a Free Access company converting to a Subscription.
 - A Manual-Invoicing subscription cannot be switched to Automatic-Payment; an Automatic-Payment one can be switched to Manual-Invoicing with nothing charged.
 - Upgrading Growth to Professional on a monthly plan charges today the increase prorated for the share of the month left; downgrading charges nothing today and takes effect at the end of the cycle.
 - Converting a Free Trial to an Automatic-Payment Subscription yields Pending Payment Setup and a Stripe Checkout Link, not an Active company; reactivating an ended Cancelled company with Automatic-Payment does the same.
-- Saving a Past Due company leaves it Past Due.
+- Saving a Past Due or Locked company leaves its Status unchanged.
 
 ---
 
@@ -841,7 +865,8 @@ Follows 0.10 Review Consoles, Shared Patterns. No Edit Columns: every column is 
 
 ### Important Behaviors
 
-- The Name Mismatch Card appears when the account name and the name read from the ID differ. A correction typed in the card is saved on *Approve* only. Renaming the user from the Hover Card (shown when hovering the user's name) updates the profile name immediately; if the new name matches the name read from the ID, the Name Mismatch Card goes away.
+- No AI review at launch: no ID confidence score, no automatic frame flags, no flagged-frames filter, and no name read off the ID shown to the reviewer (here or on Name Change Requests). Proctoring Footage shows every webcam frame from the attempt, and the reviewer decides from those.
+- There is no Name Mismatch Card. A wrong name is fixed by renaming the user from the Hover Card (shown when hovering the user's name), which updates the profile name immediately.
 - The Past-Rejections Card (headed *Caught Cheating in Past Quizzes*, with the Integrity Note as its subtext and a link to that Quiz's rejected attempts) shows only when the user has a past rejection.
 - *Reject* (Proctored Exams only) asks for one or more reasons, lets the reviewer tick frames as evidence, and takes an internal Integrity Note. The reasons and the ticked images are stored with the rejection and shown to the user on their rejection page; the attempt stays Rejected and the user does not regain it (§17.3.5).
 - Keyboard: A approves, R rejects, I requests an ID Re-Upload, N skips. Esc closes the topmost overlay only; in the full-screen frame viewer it closes only the viewer.
@@ -851,7 +876,6 @@ Follows 0.10 Review Consoles, Shared Patterns. No Edit Columns: every column is 
 ### Acceptance Criteria
 
 - An ID Review shows no Reject and the R key does nothing on it.
-- Approving a Proctored Exam whose name was corrected in the Name Mismatch Card saves the new name; skipping does not.
 
 ## 10.3 Pending ID Re-Uploads
 
@@ -917,7 +941,7 @@ Follows 0.1 to 0.5. Fixed column: Name. Clicking a row opens the Preview Panel w
   - *Subscriber*: With the billing cycle and platform (Example: *Monthly · Stripe*).
   - *Cancels <date>*: A Subscriber who cancelled; access runs to that date. The filter value is *Cancelled*.
   - *Scholarship*: A B2C user on a Scholarship. It reads *Scholarship Ends <date>* only when the end date is within the next 7 days. The filter value is *Scholarship* either way.
-  - *Company Plan*: Every employee of a B2B company.
+  - *Company Plan*: Every employee of a B2B company, whatever the company's status, until its cancellation takes effect. While it reads *Cancels <date>* they keep *Company Plan*; once it reads *Cancelled*, they show their own B2C status, or a dash if they have none. They stay listed under the company.
 - Row hover shortcuts: *View Profile* (opens in a new tab) and *Login As*, plus the ⋮ menu. B2B users' menus add *View User's Company* and *View All Company Employees*.
 - *Cancel Subscription* is a red item in the row menu, offered to any user with a B2C Subscription who is not already cancelling, company employees included. For a Subscription billed on Apple it stays in the menu disabled, since Apple Subscriptions are cancelled by the user in the App Store. Free Trial, Scholarship, Starter and Company-Plan-only users never see it.
 - Cancelling keeps the user's access until the renewal date and shows the same *Cancels <date>* on the Users List and on Full Profile. *Cancel Subscription* is not offered again afterwards.
@@ -926,6 +950,7 @@ Follows 0.1 to 0.5. Fixed column: Name. Clicking a row opens the Preview Panel w
 ### Acceptance Criteria
 
 - Every company employee shows the *Company Plan* pill; one who also holds a B2C Subscription is offered *Cancel Subscription* like any other Subscriber.
+- An employee of a *Cancelled* company (Bluecrest Plumbing Co.) shows their own B2C status or a dash, never *Company Plan*; an employee of a *Cancels <date>* company (Apex Mechanical Group) still shows *Company Plan*.
 - Cancelling a Stripe Subscriber shows *Cancels <date>* on the Users List and on Full Profile, with *Cancel Subscription* gone from both.
 - A user renamed from Edit User Details shows the new name on their profile, on Name Change Requests and on the ID record.
 
@@ -937,6 +962,7 @@ Prototype Link: Users › ⋮ › View Profile (opens in a new tab)
 
 - The header menu reads *Upload ID* while the user has not uploaded an ID to the ID Upload Task, and *View ID* once one exists. *Cancel Subscription* sits in the same menu, under the 12.1 rule.
 - *Upload ID* opens the Upload ID modal: a drop zone (PNG, JPG, HEIC or HEIF, up to 100 MB), then the preview with *Upload Without Approval* or *Upload & Approve*.
+- The Profile card's last field, *Company*, is the company the user typed in their own profile. It is plain text, not linked to a Company, and can differ from the Company Plan's company; it shows a dash when empty.
 - The Subscription card shows the Status as plain text, the Currency and the dates; Starter reads *No Subscription*. Company Plan users have no *Billed To* line.
 - The ID modal shows the document, the user's profile name, the ID status and a timeline of uploads and decisions. *Approve* is available on an In Review ID and on a Re-Upload Requested ID, which still shows its document. When replacing an In Review or Re-Upload Requested ID, the choices are *Upload Without Approval* or *Upload & Approve*. When replacing an Approved ID, the only choice is *Upload & Approve*: the ID Upload Task stays Completed, so no Certification whose criteria include it falls back to incomplete.
 - Purchases & Bills lists Subscription renewals, Certifications, Quiz attempts and Physical Products, with a *Purchase Type* filter. A purchase bought by the user's company carries a *Company Paid* flag beside its name. A refunded purchase stays in the table, greyed, with a *Refunded* pill.
@@ -963,7 +989,6 @@ Prototype Link: [Name Change Requests](https://e5hwar.github.io/moodle-escape-pl
 - A banner headed *Name Changes Pending Review* on the Users List, a title note of the same wording and the sidebar badge all count pending requests. On the Users List, N opens this page and is disabled when none is pending; S opens Scholarships.
 - The queue opens on the oldest pending request.
 - The review modal's subtitle reads *Current Name: <name>*; hovering the name shows the Hover Card with the user's details and a link to the profile. The requested name sits beside the user's stored ID so the SkillCat Admin can compare the two.
-- Under *Requested Name*, a line reads *ID reads <Name found on ID> · Use This*. *Use This* fills the field with the name found on the ID; the change still waits for *Approve*.
 - Actions: *Approve*, *Reject*, *Request ID Proof* and *Skip*.
   - *Request ID Proof* sets the request as *Awaiting ID Proof*, shown with a grey flag and filterable by *Status*. A new ID upload from the user returns it to pending.
   - Shortcuts: I, R and A. While the full-screen ID viewer is open, R rotates the image instead.
@@ -972,7 +997,6 @@ Prototype Link: [Name Change Requests](https://e5hwar.github.io/moodle-escape-pl
 ### Acceptance Criteria
 
 - Approving a Name Change Request changes the user's name on the Users List, Full Profile and the request list.
-- *Use This* fills the Requested Name with the name found on the ID and changes nothing until Approve.
 - Request ID Proof moves the request out of the pending count and marks it *Awaiting ID Proof*; a new ID upload brings it back as pending.
 
 ## 12.4 Scholarships

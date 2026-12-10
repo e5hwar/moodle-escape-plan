@@ -1,4 +1,5 @@
 import { useDsText } from "../designSystem";
+import { FILTER_TIPS } from "../data/filterTips";
 import { useEffect, useMemo, useState } from "react";
 import {
   questions as QUESTION_BANK,
@@ -19,9 +20,7 @@ import {
 import { PrmModal } from "./PrmModal";
 import { TableCols } from "./TableCols";
 import { TableEmpty } from "./TableEmpty";
-import { Dropdown } from "./Dropdown";
-import { PillTrigger, SectionedMultiSelect, summarize } from "./Filters";
-import { FILTER_TIPS } from "../data/filterTips";
+import { AppliedFilters, FilterButton, type FilterField } from "./FilterBar";
 import {
   CheckIcon,
   CheckboxDashIcon,
@@ -34,7 +33,7 @@ import { QuestionSearch } from "./QuestionSearch";
 import { QuestionAnswers } from "./QuestionAnswers";
 
 /* Select Questions — the Quiz wizard's Question Bank twin of SelectTasksModal
- * (Figma 682:2321): search bar, filter pills, a sortable table and
+ * (Figma 682:2321): search bar + Filter bar, a sortable table and
  * pagination inside the shared PrmModal shell, with Cancel / Continue in the
  * modal's own footer. All the chrome is the `.stm-*` geometry that modal
  * introduced; only the column widths here are new.
@@ -50,16 +49,16 @@ import { QuestionAnswers } from "./QuestionAnswers";
 
 const PAGE_SIZE = 50;
 
-/* The Question Type pill lists exactly what the Question Bank page's own pill
+/* The Question Type filter lists exactly what the Question Bank page's own filter
    lists — `QUESTION_TYPE_OPTIONS`, the LONG names. This picker used to spell
    its own shorter list, which got two things wrong: the casing ("Match the
    following" vs the Bank's "Match the Following"), and it offered "Multiple
    select" as a separate option. It isn't one — `longQuestionType` folds
    Multiple choice and Multiple select into a single "Multiple Choice", which is
-   why the Bank offers six options and not seven. */
+   why the Bank offers five options and not six. */
 const ALL_TYPES = QUESTION_TYPE_OPTIONS;
 
-/** Quizzes only take graded questions, so the pill only offers graded types.
+/** Quizzes only take graded questions, so the filter only offers graded types.
  *  Derived from the Bank rather than re-listed, so it can't drift again. */
 const GRADED_TYPES = QUESTION_TYPE_OPTIONS.filter((label) =>
   QUESTION_TYPE_MENU.some((m) => m.label === label && supportsGrading(m.type)),
@@ -77,7 +76,7 @@ type SortDir = "asc" | "desc";
 
 /** Only Active, graded Bank questions are eligible for Quizzes — both as
  *  hand-picked statics and as random-pool members. Feedback Forms drop the
- *  grading half of the test (their Grading pill narrows instead). */
+ *  grading half of the test (their Grading filter narrows instead). */
 function eligible(q: Question, gradedOnly: boolean) {
   return q.status === "Active" && (!gradedOnly || isGraded(q));
 }
@@ -98,7 +97,7 @@ function modifiedOf(q: Question) {
   return d;
 }
 
-/** A "Parent > Sub" pill label matches on the sub-category; a bare category
+/** A "Parent > Sub" filter label matches on the sub-category; a bare category
  *  label matches every question under it. */
 function matchesCategoryLabel(q: Question, label: string) {
   return label.split(" > ").every((part, i) => q.categoryPath[i] === part);
@@ -149,9 +148,9 @@ export function SelectQuestionsModal({
   const [types, setTypes] = useState<string[]>([]);
   const [cats, setCats] = useState<string[]>([]);
   /* The filter row differs by who opened the picker (the Question Bank's own
-     pills and names): a Quiz takes graded questions only — automatically, so
-     there is no Grading pill — and filters by Quizzes; a Feedback Form gets a
-     Grading pill that starts on Ungraded (what forms are made of) and filters
+     filters and names): a Quiz takes graded questions only — automatically, so
+     there is no Grading filter — and filters by Quizzes; a Feedback Form gets a
+     Grading filter that starts on Ungraded (what forms are made of) and filters
      by Feedback Forms. */
   const [grading, setGrading] = useState<string[]>(gradedOnly ? [] : ["Ungraded"]);
   const [usage, setUsage] = useState<string[]>([]);
@@ -207,7 +206,7 @@ export function SelectQuestionsModal({
     [pool],
   );
 
-  /* The Question Bank's Category pill (All Questions): one titled section per
+  /* The Question Bank's Category filter (All Questions): one titled section per
      category, its Sub-Categories as rows showing just the leaf, ALL / NONE in
      the title. A category with no Sub-Categories has nothing to section, so
      those sit as their own rows in one untitled section first — the Bank
@@ -236,11 +235,31 @@ export function SelectQuestionsModal({
     [catOptions],
   );
   /* The search's Category: token can hand over a bare category that has subs;
-     the pill only lists its subs, so it becomes them (as the Bank does). */
+     the filter only lists its subs, so it becomes them (as the Bank does). */
   const setCatsFromSearch = (next: string[]) => {
     const subsOf = new Map(catSections.filter((sec) => sec.label).map((sec) => [sec.label!, sec.items]));
     resetPage(setCats)([...new Set(next.flatMap((c) => subsOf.get(c) ?? [c]))]);
   };
+
+  /* Category leads in both pickers (the user's order). Grading only on the
+     form picker; the usage field is Quizzes or Feedback Forms by picker. */
+  const filterFields: FilterField[] = [
+    { key: "category", label: "Category", tip: FILTER_TIPS.questionPicker.category, groups: catSections, value: cats, onChange: resetPage(setCats), searchable: true, labels: catLabels },
+    { key: "type", label: t("Question Type"), tip: FILTER_TIPS.questionPicker.type, groups: [{ items: typeOptions }], value: types, onChange: resetPage(setTypes), searchable: false },
+    ...(gradedOnly
+      ? []
+      : [{ key: "grading", label: "Grading", tip: FILTER_TIPS.questionPicker.grading, groups: [{ items: GRADING_OPTIONS }], value: grading, onChange: resetPage(setGrading), searchable: false }]),
+    {
+      key: "usage",
+      label: gradedOnly ? "Quizzes" : "Feedback Forms",
+      tip: gradedOnly ? FILTER_TIPS.questionPicker.quizzes : FILTER_TIPS.questionPicker.forms,
+      groups: [{ items: [NONE, ...usageNames] }],
+      value: usage,
+      onChange: resetPage(setUsage),
+      searchable: true,
+      hints: { [NONE]: gradedOnly ? NO_QUIZ_HINT : NO_FORM_HINT },
+    },
+  ];
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -338,7 +357,7 @@ export function SelectQuestionsModal({
         <div className="stm-toolbar">
           {/* The Question Bank page's own search bar: Enter applies the query
               (text or ID, the Bank's rule), and a picked Category / Type /
-              Quizzes / Feedback Form suggestion lands on the matching pill.
+              Quizzes / Feedback Form suggestion lands on the matching filter.
               Only the usage filter this picker has is offered. */}
           <div className="toolbar">
             <QuestionSearch
@@ -358,49 +377,20 @@ export function SelectQuestionsModal({
                 setPage(1);
               }}
             />
+            <FilterButton fields={filterFields} />
           </div>
 
-          <div className="filters stm-filters">
-            {/* Category leads in both pickers (the user's order). */}
-            <FilterPill
-              label="Category"
-              tip={FILTER_TIPS.questionPicker.category}
-              options={catOptions}
-              sections={catSections}
-              value={cats}
-              onApply={resetPage(setCats)}
-              /* The Bank's 300px: leaf names only, no "· parent" clause. */
-              width={300}
-              searchPlaceholder={t("Search Categories...")}
-              labels={catLabels}
-            />
-            <FilterPill
-              label={t("Question Type")}
-              tip={FILTER_TIPS.questionPicker.type}
-              options={typeOptions}
-              value={types}
-              onApply={resetPage(setTypes)}
-            />
-            {!gradedOnly && (
-              <FilterPill
-                label="Grading"
-                tip={FILTER_TIPS.questionPicker.grading}
-                options={GRADING_OPTIONS}
-                value={grading}
-                onApply={resetPage(setGrading)}
-              />
-            )}
-            <FilterPill
-              label={gradedOnly ? "Quizzes" : "Feedback Forms"}
-              tip={gradedOnly ? FILTER_TIPS.questionPicker.quizzes : FILTER_TIPS.questionPicker.forms}
-              options={[NONE, ...usageNames]}
-              value={usage}
-              onApply={resetPage(setUsage)}
-              width={384}
-              searchPlaceholder={gradedOnly ? "Search Quizzes..." : "Search Feedback Forms..."}
-              hints={{ [NONE]: gradedOnly ? NO_QUIZ_HINT : NO_FORM_HINT }}
-            />
-          </div>
+          <AppliedFilters
+            fields={filterFields}
+            onClearAll={() => {
+              setCats([]);
+              setTypes([]);
+              setGrading([]);
+              setUsage([]);
+              setPage(1);
+            }}
+            className="stm-filters"
+          />
         </div>
 
         <div className="stm-table-wrap">
@@ -627,66 +617,5 @@ function Th({
         <SortIcon active={active} dir={active ? sort.dir : undefined} />
       </span>
     </th>
-  );
-}
-
-/* One filter pill: the shared Dropdown + PillTrigger + checklist/Apply body,
-   the same build as the Question Bank's own pills. An empty value is the
-   dashed, unapplied pill. */
-function FilterPill({
-  label,
-  tip,
-  options,
-  value,
-  onApply,
-  width,
-  searchPlaceholder,
-  labels,
-  hints,
-  sections,
-}: {
-  label: string;
-  tip: string;
-  options: string[];
-  /** Titled groups instead of one flat list (Category: one per category). */
-  sections?: { label?: string; items: string[] }[];
-  value: string[];
-  onApply: (v: string[]) => void;
-  /** Defaults to 220 — the hint-carrying lists pass 384. */
-  width?: number;
-  /** A search box for the long lists. */
-  searchPlaceholder?: string;
-  labels?: Record<string, string>;
-  hints?: Record<string, string>;
-}) {
-  return (
-    <Dropdown
-      width={width ?? 220}
-      trigger={({ open, toggle }) => (
-        <PillTrigger
-          label={label}
-          tip={tip}
-          value={value.length === 1 ? labels?.[value[0]] ?? value[0] : summarize(value, options)}
-          open={open}
-          toggle={toggle}
-          onClear={() => onApply([])}
-        />
-      )}
-    >
-      {({ close }) => (
-        <SectionedMultiSelect
-          sections={sections ?? [{ items: options }]}
-          value={value}
-          searchable={!!searchPlaceholder}
-          searchPlaceholder={searchPlaceholder}
-          labels={labels}
-          hints={hints}
-          onApply={(v) => {
-            onApply(v);
-            close();
-          }}
-        />
-      )}
-    </Dropdown>
   );
 }

@@ -474,12 +474,14 @@ type TaskCertRef = Pick<Task, "usedIn"> & { id?: string };
  *  a rename shows through), and a Certification built this session counts
  *  when its stored tree holds the Task by id. A deleted Certification drops
  *  out. */
-export function taskCertifications(task: TaskCertRef): { name: string; industry?: string }[] {
+export function taskCertifications(task: TaskCertRef): { name: string; industry?: string; id?: string }[] {
   const live = getLiveCerts();
   const byId = new Map(live.map((c) => [c.id, c]));
-  const out = new Map<string, { name: string; industry?: string }>();
+  /* `id` is set only for a live record — a name that no longer resolves has
+     nothing to open. */
+  const out = new Map<string, { name: string; industry?: string; id?: string }>();
   const add = (c: Certification) =>
-    out.set(c.id, { name: c.name, industry: certIndustryText(c.industries) || undefined });
+    out.set(c.id, { id: c.id, name: c.name, industry: certIndustryText(c.industries) || undefined });
   for (const u of task.usedIn) {
     const seed = CERT_BY_USEDIN.get(u);
     if (seed) {

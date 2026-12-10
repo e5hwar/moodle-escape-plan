@@ -32,7 +32,6 @@ const TYPE_LABEL: Record<QuestionType, string> = {
   "True/False": "True or False",
   "Match the following": "Match the Following",
   "Short answer": "Text Input",
-  "File upload": "File Upload",
   "Linear scale": "Linear Scale",
 };
 

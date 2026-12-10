@@ -1,8 +1,8 @@
-import { useDsText, getDesignSystem } from "../designSystem";
+import { useDsText, useDesignSystem } from "../designSystem";
+import { FILTER_TIPS, CREATED_BY_TIP } from "../data/filterTips";
 import { useState, useMemo, useEffect, useLayoutEffect, useRef } from "react";
 import { Dropdown } from "./Dropdown";
-import { useTipWhileClosed } from "./HoverTooltip";
-import { PlusCircleIcon, XCircleIcon, ChevronDownIcon, ChevronRightIcon, CheckIcon, EditColumnsIcon, DragHandleIcon } from "./icons";
+import { CheckIcon, EditColumnsIcon, DragHandleIcon } from "./icons";
 import { DropdownSearch } from "./SearchPanelParts";
 import {
   CREATED_BY_IN_HOUSE,
@@ -12,14 +12,15 @@ import {
   SUBSCRIPTION_OPTIONS,
   TASK_TYPES,
   VISIBILITIES,
-  TAG_GROUPS,
+  AUDIENCE_OPTIONS,
+  TRADE_TAGS,
+  PARTNERSHIP_TAGS,
   OPTIONAL_COLUMNS,
   FIXED_COLUMNS,
   type OptionalColumn,
 } from "../data/filters";
-import { DateRangePanel, defaultDateRange, type DateRangeState } from "./DateRangeFilter";
-import { FILTER_TIPS, CREATED_BY_TIP } from "../data/filterTips";
 import { useLiveCompanies } from "../data/companies";
+import type { FilterField } from "./FilterBar";
 
 export type FilterState = {
   creators: string[];
@@ -34,151 +35,7 @@ export type FilterState = {
 
 export type ColumnState = Record<OptionalColumn, boolean>;
 
-type Props = {
-  filters: FilterState;
-  setFilters: (next: FilterState) => void;
-  /** Extra filter pills appended to the row (e.g. the wizard's Industry pill). */
-  extraPills?: React.ReactNode;
-  /** How many values the extra pills currently hold — feeds "Clear Filters". */
-  extraActive?: number;
-  onClearExtra?: () => void;
-};
-
-export function Filters({
-  filters,
-  setFilters,
-  extraPills,
-  extraActive = 0,
-  onClearExtra,
-}: Props) {
-  const t = useDsText();
-  const moreCount =
-    filters.visibilities.length +
-    filters.subscription.length +
-    filters.tags.length +
-    filters.discoverable.length;
-
-  const hasFilters =
-    filters.creators.length +
-      filters.certifications.length +
-      filters.types.length +
-      moreCount +
-      extraActive >
-    0;
-
-  function clearAll() {
-    setFilters({
-      creators: [],
-      certifications: [],
-      discoverable: [],
-      subscription: [],
-      types: [],
-      visibilities: [],
-      tags: [],
-    });
-    onClearExtra?.();
-  }
-
-  return (
-    <div className="filters">
-      <TaskTypePill
-        value={filters.types}
-        onApply={(v) => setFilters({ ...filters, types: v })}
-      />
-      <CertificationsPill
-        value={filters.certifications}
-        onApply={(v) => setFilters({ ...filters, certifications: v })}
-      />
-      <CreatedByPill
-        value={filters.creators}
-        onApply={(v) => setFilters({ ...filters, creators: v })}
-      />
-      <MoreFiltersPill
-        visibilities={filters.visibilities}
-        subscription={filters.subscription}
-        tags={filters.tags}
-        discoverable={filters.discoverable}
-        count={moreCount}
-        onApply={(v) =>
-          setFilters({
-            ...filters,
-            visibilities: v.visibilities,
-            subscription: v.subscription,
-            tags: v.tags,
-            discoverable: v.discoverable,
-          })
-        }
-      />
-      {extraPills}
-      {hasFilters && (
-        <button className="filter-clear-link" onClick={clearAll}>
-          {t("Clear Filters")}
-        </button>
-      )}
-    </div>
-  );
-}
-
 /* ─────────────────────────────────────────────────────────────── */
-
-export function PillTrigger({
-  label,
-  value,
-  open,
-  toggle,
-  onClear,
-  tip,
-}: {
-  label: string;
-  /** Node rather than string: a custom date range draws "date → date" around an
-   *  arrow glyph. Falsy renders the unapplied dashed pill. */
-  value: React.ReactNode;
-  open: boolean;
-  toggle: () => void;
-  onClear?: () => void;
-  /** One line saying what this filter does, shown on hover — see
-      [[tooltip-and-hover-convention]]. Withheld while the menu is OPEN: the
-      panel already says more than the tip can, and the card would land on top
-      of it. Sits on the label button, not the clear button, which has its own
-      label. */
-  tip?: string;
-}) {
-  const hint = useTipWhileClosed(tip, open);
-  const t = useDsText();
-  if (value && onClear) {
-    return (
-      <span className={`filter-applied ${open ? "open" : ""}`}>
-        <button
-          className="filter-applied-clear"
-          onClick={onClear}
-          aria-label={`Clear ${label}`}
-        >
-          <XCircleIcon />
-        </button>
-        <button className="filter-applied-main" onClick={toggle} data-tip={hint}>
-          <span className="label">{t(label)}</span>
-          <span className="sep" />
-          <span className="value">{typeof value === "string" ? t(value) : value}</span>
-          <span className="caret">
-            <ChevronDownIcon />
-          </span>
-        </button>
-      </span>
-    );
-  }
-  return (
-    <button
-      className={`filter-pill-dashed ${open ? "open" : ""}`}
-      onClick={toggle}
-      data-tip={hint}
-    >
-      <span className="icon">
-        <PlusCircleIcon />
-      </span>
-      {t(label)}
-    </button>
-  );
-}
 
 /* Every filter menu holds a draft and commits it on Apply. Apply is only live
    while the draft actually differs from what's applied — an untouched menu (or
@@ -191,221 +48,16 @@ export function sameSelection(a: readonly string[], b: readonly string[]) {
   return b.every((x) => seen.has(x));
 }
 
-/* Cascading "More filters" menus open a submenu on hover but never close one
-   on hover-out — a pointer wandering off is not a dismissal, and cutting a
-   corner on the way to the submenu used to swallow it. Dismissal is a click:
-   inside the card, anywhere that is neither a row nor the open submenu puts the
-   submenu away; outside the card, the Dropdown's own outside-click closes both
-   at once. True when this click should close the open submenu. */
-export function dismissesSubmenu(e: React.MouseEvent) {
-  const el = e.target as HTMLElement;
-  return !el.closest(".cascading-sub") && !el.closest(".dropdown-submenu-row");
-}
-
-export function summarize(values: string[], all: string[]): string | null {
-  if (values.length === 0) return null;
-  if (values.length === 1) return values[0];
-  if (values.length === all.length) return "All";
-  return `${values.length} Selected`;
-}
-
-/* ─────────────────────────────────────────────────────────────── */
-
 /* The Created By pill — in-house and B2B creators as two labelled subsections
    with their own All/None. Shared so every list page's Created By filter is the
    same menu (Tasks, Certifications, Hands-On Task Submissions). */
-export function CreatedByPill({
-  value,
-  onApply,
-  tip = CREATED_BY_TIP,
-}: {
-  value: string[];
-  onApply: (v: string[]) => void;
-  /** Overridable, but every page so far wants the shared line. */
-  tip?: string;
-}) {
-  const t = useDsText();
-  /* The complete source (spec review 2026-10-09): every company on record
-     (live, so one created this session is listed) plus the B2B creators the
-     content carries — not just the names the current rows happen to hold. */
+/** Every B2B creator: each company on record (live, so one created this
+ *  session is listed) plus the B2B creators the content carries. */
+export function useCreatedByB2B(): string[] {
   const companies = useLiveCompanies();
-  const b2b = useMemo(
+  return useMemo(
     () => [...new Set([...CREATED_BY_B2B, ...companies.map((c) => c.name)])].sort((a, b) => a.localeCompare(b)),
     [companies],
-  );
-  const all = [...CREATED_BY_IN_HOUSE, ...b2b];
-  const summary = summarize(value, all);
-
-  return (
-    <Dropdown
-      width={300}
-      trigger={({ open, toggle }) => (
-        <PillTrigger
-          label={t("Created By")}
-          value={summary}
-          open={open}
-          toggle={toggle}
-          onClear={() => onApply([])}
-          tip={tip}
-        />
-      )}
-    >
-      {({ close }) => (
-        <SectionedMultiSelect
-          sections={[
-            { label: "Made in house", items: CREATED_BY_IN_HOUSE },
-            { label: "B2B customers", items: b2b },
-          ]}
-          subsectionStyle
-          value={value}
-          onApply={(v) => {
-            onApply(v);
-            close();
-          }}
-          searchable
-          searchPlaceholder={t("Search Creators...")}
-        />
-      )}
-    </Dropdown>
-  );
-}
-
-/** Exported for pickers that reuse the Tasks filter row (Add Triggers / Add
- *  Requirement); `tip` swaps in the picker's own hover line. */
-export function CertificationsPill({
-  value,
-  onApply,
-  tip = FILTER_TIPS.tasks.certifications,
-}: {
-  value: string[];
-  onApply: (v: string[]) => void;
-  tip?: string;
-}) {
-  const t = useDsText();
-  const certifications = useCertificationOptions();
-  const summary = summarize(value, certifications);
-
-  return (
-    <Dropdown
-      width={300}
-      trigger={({ open, toggle }) => (
-        <PillTrigger
-          label="Certifications"
-          value={summary}
-          open={open}
-          toggle={toggle}
-          onClear={() => onApply([])}
-          tip={tip}
-        />
-      )}
-    >
-      {({ close }) => (
-        <SectionedMultiSelect
-          sections={[{ items: certifications }]}
-          value={value}
-          onApply={(v) => {
-            onApply(v);
-            close();
-          }}
-          searchable
-          searchPlaceholder={t("Search Certifications...")}
-        />
-      )}
-    </Dropdown>
-  );
-}
-
-/** Exported for pickers that reuse the Tasks filter row (Add Triggers / Add
- *  Requirement); `tip` swaps in the picker's own hover line. */
-export function TaskTypePill({
-  value,
-  onApply,
-  tip = FILTER_TIPS.tasks.type,
-}: {
-  value: string[];
-  onApply: (v: string[]) => void;
-  tip?: string;
-}) {
-  const t = useDsText();
-  const summary = summarize(value, TASK_TYPES);
-
-  return (
-    <Dropdown
-      width={220}
-      trigger={({ open, toggle }) => (
-        <PillTrigger
-          label={t("Task Type")}
-          value={summary}
-          open={open}
-          toggle={toggle}
-          onClear={() => onApply([])}
-          tip={tip}
-        />
-      )}
-    >
-      {({ close }) => (
-        <SectionedMultiSelect
-          sections={[{ items: [...TASK_TYPES] }]}
-          value={value}
-          onApply={(v) => {
-            onApply(v);
-            close();
-          }}
-        />
-      )}
-    </Dropdown>
-  );
-}
-
-type MoreFilterValues = {
-  visibilities: string[];
-  subscription: string[];
-  tags: string[];
-  discoverable: string[];
-};
-
-function MoreFiltersPill({
-  visibilities,
-  subscription,
-  tags,
-  discoverable,
-  count,
-  onApply,
-}: MoreFilterValues & {
-  count: number;
-  onApply: (v: MoreFilterValues) => void;
-}) {
-  const t = useDsText();
-  const summary = count > 0 ? `${count} Active` : null;
-
-  return (
-    <Dropdown
-      width={320}
-      trigger={({ open, toggle }) => (
-        <PillTrigger
-          label={t("More Filters")}
-          value={summary}
-          open={open}
-          toggle={toggle}
-          onClear={() =>
-            onApply({ visibilities: [], subscription: [], tags: [], discoverable: [] })
-          }
-        />
-      )}
-    >
-      {({ close }) => (
-        <MoreFiltersBody
-          visibilities={visibilities}
-          subscription={subscription}
-          tags={tags}
-          discoverable={discoverable}
-          onApply={(v) => {
-            onApply(v);
-            close();
-          }}
-        />
-      )}
-    </Dropdown>
   );
 }
 
@@ -638,371 +290,6 @@ export function SectionedMultiSelect({
   );
 }
 
-/* A stable default for `texts` — an inline {} would be a new object every
-   render, and the effect that syncs the draft would never settle. */
-const EMPTY_TEXTS: Record<string, string> = {};
-/* …and the same for `dates`. */
-const EMPTY_DATES: Record<string, DateRangeState | null> = {};
-
-function sameRange(a: DateRangeState | null, b: DateRangeState | null): boolean {
-  if (!a || !b) return a === b;
-  return a.start === b.start && a.end === b.end;
-}
-
-/* Geometry of the cascading submenu, mirroring `.cascading-sub` in index.css —
-   the flip decision has to know how much room the panel will want before it
-   renders, so these two must stay in step with the stylesheet. */
-const SUBMENU_WIDTH = 280;
-/* A date section's submenu holds the presets rail and two 224px calendars
-   (606:1688: 648px) — `.cascading-sub--date`. */
-const SUBMENU_WIDTH_DATE = 648;
-/* A checklist whose rows carry a `hints` clause needs the node's own width or
-   "None · Not used in any Quiz Task" wraps onto a second line (Figma 1201:2151
-   is 384px). Mirrored by .cascading-sub--wide. */
-const SUBMENU_WIDTH_WIDE = 384;
-/* Side margin between a menu and its submenu: 6, or 5 in the SkillCat DS —
-   the submenu hangs off the list inside the 1px border, so 5 reads as 4.
-   Mirrors `.cascading-sub` margin-left in each look's CSS. */
-const submenuGap = () => (getDesignSystem() === "skillcat" ? 5 : 6);
-const VIEWPORT_MARGIN = 8;
-
-/** One row of a "More Filters" menu — hovering it opens its checklist alongside. */
-export type CascadingSection = {
-  key: string;
-  label: string;
-  /** A group with a label renders as a titled subsection (e.g. the tag groups).
-     Omit when the row is a `text` field instead of a checklist. */
-  groups?: { label?: string; items: string[] }[];
-  /** Makes the submenu a single free-text field (e.g. Certifications' CEUs and
-     Keyword) rather than a checklist. Its value lives in `texts`, not `value`. */
-  text?: { placeholder?: string; help?: string; numeric?: boolean };
-  /** Adds a search box above this section's checklist (Figma 24:16115) — for
-     long option lists (e.g. Quizzes, Feedback Forms) where scanning unaided
-     doesn't scale. Omit for short, fixed option sets like Tasks' Type/Visibility. */
-  searchPlaceholder?: string;
-  /** Per-item muted clause, keyed by the item's own label — see CheckRow's
-     `hint`. Only sentinel options ("None") carry one so far. */
-  hints?: Record<string, string>;
-  /** Makes the submenu the shared dual-calendar range picker (the same panel
-     the Date Range pill drops), rather than a checklist. Its value lives in
-     `dates`, and the panel brings its own Apply — so the submenu renders no
-     footer of its own. Wider than a checklist: see SUBMENU_WIDTH_DATE. */
-  date?: boolean;
-};
-
-/* The shared "More Filters" body: a list of submenu rows, each revealing its own
-   checklist. Used by the Tasks and Question Bank filter rows — pass the sections
-   and a {key: values} map.
-   Apply lives in the SUBMENU, not on the root list (Figma 28:16530 has no footer;
-   774:1243/774:1298, the two submenu states, both carry the Apply footer). The
-   draft is shared across submenus, so opening several and applying from the last
-   one still commits every change. */
-export function CascadingMultiSelect({
-  sections,
-  value,
-  texts = EMPTY_TEXTS,
-  dates = EMPTY_DATES,
-  onApply,
-}: {
-  sections: CascadingSection[];
-  value: Record<string, string[]>;
-  /** Applied values for the `text` sections, keyed the same way. */
-  texts?: Record<string, string>;
-  /** Applied ranges for the `date` sections; null means the section filters
-   *  nothing yet. */
-  dates?: Record<string, DateRangeState | null>;
-  onApply: (
-    v: Record<string, string[]>,
-    texts: Record<string, string>,
-    dates: Record<string, DateRangeState | null>,
-  ) => void;
-}) {
-  const [draft, setDraft] = useState<Record<string, string[]>>(value);
-  const [textDraft, setTextDraft] = useState<Record<string, string>>(texts);
-  const [dateDraft, setDateDraft] = useState<Record<string, DateRangeState | null>>(dates);
-  const [hovered, setHovered] = useState<string | null>(null);
-  const [hoveredTop, setHoveredTop] = useState(0);
-  const [query, setQuery] = useState("");
-  const [subListRef, subListHeight] = useUnfilteredHeight(!!query.trim());
-  // The submenu opens alongside the root panel — to its right by default, and
-  // to its LEFT when the pill sits close enough to the window edge that the
-  // right side would overflow. Without the flip an off-screen submenu widens
-  // the document and scrolls the whole page sideways.
-  const menuRef = useRef<HTMLDivElement | null>(null);
-  const [flip, setFlip] = useState(false);
-  /* Horizontal nudge that keeps a too-wide submenu inside the window — see the
-     layout effect below. 0 whenever it already fits. */
-  const [shift, setShift] = useState(0);
-
-  useEffect(() => setDraft(value), [value]);
-  useEffect(() => setTextDraft(texts), [texts]);
-  useEffect(() => setDateDraft(dates), [dates]);
-
-  /* Text fields are trimmed on apply, so trailing whitespace isn't a change. */
-  const trimmedTexts = () =>
-    Object.fromEntries(
-      Object.entries(textDraft).map(([k, v]) => [k, v.trim()]),
-    ) as Record<string, string>;
-
-  const unchanged = sections.every((s) =>
-    s.text
-      ? (textDraft[s.key] ?? "").trim() === (texts[s.key] ?? "")
-      : s.date
-        ? sameRange(dateDraft[s.key] ?? null, dates[s.key] ?? null)
-        : sameSelection(draft[s.key] ?? [], value[s.key] ?? []),
-  );
-
-  const apply = (nextDates = dateDraft) => onApply(draft, trimmedTexts(), nextDates);
-
-  function toggleIn(sectionKey: string, item: string) {
-    setDraft((d) => {
-      const list = d[sectionKey] ?? [];
-      return {
-        ...d,
-        [sectionKey]: list.includes(item)
-          ? list.filter((x) => x !== item)
-          : [...list, item],
-      };
-    });
-  }
-
-  function hover(key: string, top: number) {
-    if (key !== hovered) setQuery("");
-    setHovered(key);
-    setHoveredTop(top);
-  }
-
-  const openSection = sections.find((s) => s.key === hovered);
-  const q = query.trim().toLowerCase();
-
-  // Measured before paint, so the submenu never shows on the wrong side first.
-  useLayoutEffect(() => {
-    const el = menuRef.current;
-    if (!hovered || !el) return;
-    const { right, left } = el.getBoundingClientRect();
-    const section = sections.find((s) => s.key === hovered);
-    const width = section?.date
-      ? SUBMENU_WIDTH_DATE
-      : section?.hints
-        ? SUBMENU_WIDTH_WIDE
-        : SUBMENU_WIDTH;
-    const needed = width + submenuGap() + VIEWPORT_MARGIN;
-    // Only flip when the left side actually has the room the right side lacks.
-    const flipped = right + needed > window.innerWidth && left - needed >= 0;
-    setFlip(flipped);
-    /* A date submenu is wide enough that a window can be too narrow for EITHER
-       side (the flip above then keeps it on the right). Pull it back inside by
-       however much it overhangs, rather than letting it widen the document and
-       scroll the page sideways. */
-    const overhang = flipped
-      ? 0
-      : right + submenuGap() + width + VIEWPORT_MARGIN - window.innerWidth;
-    setShift(overhang > 0 ? -overhang : 0);
-  }, [hovered, sections]);
-
-  return (
-    <div
-      ref={menuRef}
-      className="cascading-menu"
-      onClick={(e) => dismissesSubmenu(e) && setHovered(null)}
-    >
-      <div className="cascading-root">
-        <div className="dropdown-list">
-          {sections.map((s) => (
-            <SubmenuRow
-              key={s.key}
-              label={s.label}
-              active={hovered === s.key}
-              onHover={(top) => hover(s.key, top)}
-            />
-          ))}
-        </div>
-      </div>
-
-      {openSection && (() => {
-        const groups = q
-          ? (openSection.groups ?? [])
-              .map((g) => ({ ...g, items: g.items.filter((i) => i.toLowerCase().includes(q)) }))
-              .filter((g) => g.items.length > 0)
-          : openSection.groups ?? [];
-        return (
-          <div
-            className={`cascading-sub ${openSection.date ? "cascading-sub--date" : ""} ${
-              openSection.hints ? "cascading-sub--wide" : ""
-            } ${flip ? "is-left" : ""}`}
-            style={shift ? { top: hoveredTop, marginLeft: submenuGap() + shift } : { top: hoveredTop }}
-          >
-            {openSection.date ? (
-              /* The range panel owns its own Apply, so this submenu renders no
-                 footer — applying there commits the whole draft, the same way a
-                 checklist's Apply does. A section nobody has set yet is seeded
-                 with the picker's own default (Last 30 Days) so its calendars
-                 open on the current months rather than 20 years back — and
-                 since the panel disables Apply until something actually moves,
-                 seeding a preset can't commit a filter the user didn't pick. */
-              <DateRangePanel
-                applied={dateDraft[openSection.key] ?? defaultDateRange()}
-                onApply={(v) => {
-                  const next = { ...dateDraft, [openSection.key]: v };
-                  setDateDraft(next);
-                  apply(next);
-                }}
-              />
-            ) : openSection.text ? (
-              <div className="dropdown-list filter-textfield">
-                <input
-                  className="filter-textfield-input"
-                  autoFocus
-                  inputMode={openSection.text.numeric ? "decimal" : undefined}
-                  placeholder={openSection.text.placeholder}
-                  value={textDraft[openSection.key] ?? ""}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    const next = openSection.text?.numeric
-                      ? raw.replace(/[^0-9.]/g, "")
-                      : raw;
-                    setTextDraft((d) => ({ ...d, [openSection.key]: next }));
-                  }}
-                  onKeyDown={(e) => e.key === "Enter" && !unchanged && apply()}
-                />
-                {openSection.text.help && (
-                  <div className="filter-textfield-help">{openSection.text.help}</div>
-                )}
-              </div>
-            ) : (
-              <>
-              {openSection.searchPlaceholder && (
-                <DropdownSearch
-                  autoFocus
-                  placeholder={openSection.searchPlaceholder}
-                  value={query}
-                  onChange={setQuery}
-                />
-              )}
-              {q && groups.length === 0 ? (
-                <FilterNoResults height={subListHeight.current} />
-              ) : (
-              <div className="dropdown-list" ref={subListRef}>
-                {groups.length === 0 ? (
-                  <div className="cols-empty">Nothing to filter by yet</div>
-                ) : (
-                  groups.map((group, i) => (
-                    <div
-                      key={group.label ?? i}
-                      className={group.label ? "dropdown-subsection" : "dropdown-section"}
-                    >
-                      {group.label && (
-                        <div className="dropdown-subsection-label">{group.label}</div>
-                      )}
-                      {group.items.map((item) => (
-                        <CheckRow
-                          key={item}
-                          label={item}
-                          hint={openSection.hints?.[item]}
-                          checked={(draft[openSection.key] ?? []).includes(item)}
-                          onChange={() => toggleIn(openSection.key, item)}
-                        />
-                      ))}
-                    </div>
-                  ))
-                )}
-              </div>
-              )}
-              </>
-            )}
-            {!openSection.date && (
-              <div className="dropdown-footer">
-                <button className="btn-apply" disabled={unchanged} onClick={() => apply()}>
-                  Apply
-                </button>
-              </div>
-            )}
-          </div>
-        );
-      })()}
-    </div>
-  );
-}
-
-function MoreFiltersBody({
-  visibilities,
-  subscription,
-  tags,
-  discoverable,
-  onApply,
-}: MoreFilterValues & { onApply: (v: MoreFilterValues) => void }) {
-  const value = useMemo(
-    () => ({ visibilities, subscription, tags, discoverable }),
-    [visibilities, subscription, tags, discoverable],
-  );
-
-  return (
-    <CascadingMultiSelect
-      sections={[
-        { key: "visibilities", label: "Visibility", groups: [{ items: [...VISIBILITIES] }] },
-        {
-          key: "subscription",
-          label: "Requires Subscription?",
-          groups: [{ items: [...SUBSCRIPTION_OPTIONS] }],
-        },
-        {
-          key: "tags",
-          label: "Audience/B2B Tags",
-          groups: TAG_GROUPS.map((g) => ({ label: g.label, items: [...g.tags] })),
-        },
-        {
-          key: "discoverable",
-          label: "Discoverable",
-          groups: [{ items: [...DISCOVERABLE_OPTIONS] }],
-        },
-      ]}
-      value={value}
-      onApply={(v) =>
-        onApply({
-          visibilities: v.visibilities,
-          subscription: v.subscription,
-          tags: v.tags,
-          discoverable: v.discoverable,
-        })
-      }
-    />
-  );
-}
-
-function SubmenuRow({
-  label,
-  active,
-  onHover,
-}: {
-  label: string;
-  active: boolean;
-  onHover: (top: number) => void;
-}) {
-  function handle(e: React.MouseEvent<HTMLButtonElement> | React.FocusEvent<HTMLButtonElement>) {
-    const btn = e.currentTarget;
-    const parent = btn.offsetParent as HTMLElement | null;
-    // offsetTop is relative to nearest positioned ancestor (the cascading-menu)
-    let top = btn.offsetTop;
-    let el: HTMLElement | null = btn.parentElement;
-    while (el && el !== parent) {
-      top += el.offsetTop;
-      el = el.parentElement;
-    }
-    onHover(top);
-  }
-  return (
-    <button
-      className={`dropdown-submenu-row ${active ? "active" : ""}`}
-      onMouseEnter={handle}
-      onClick={handle}
-      onFocus={handle}
-    >
-      <span className="dropdown-submenu-label">{label}</span>
-      <span className="dropdown-submenu-chevron"><ChevronRightIcon /></span>
-    </button>
-  );
-}
-
 export function ColumnsBody<C extends Record<string, boolean>>({
   value,
   optional,
@@ -1090,7 +377,7 @@ export function ColumnsBody<C extends Record<string, boolean>>({
 
   return (
     <div className="dropdown-list cols-menu">
-      <div className="dropdown-section">
+      <div className="dropdown-section cols-fixed-section">
         <div className="dropdown-section-label">Fixed columns</div>
         {fixed.map(({ label }) => (
           <div key={label} className="cols-fixed-row">
@@ -1155,6 +442,21 @@ export function ColumnsBody<C extends Record<string, boolean>>({
   );
 }
 
+/* SkillCat DS drag grip (PRD-659 reference): 8×14, two columns of four 2px
+   dots on a 4px pitch, drawn in a 16×20 slot. */
+function GripDotsIcon() {
+  return (
+    <svg width="8" height="14" viewBox="0 0 8 14" fill="currentColor" aria-hidden="true">
+      {[0, 4, 8, 12].map((y) => (
+        <g key={y}>
+          <rect x="0" y={y} width="2" height="2" rx="0.5" />
+          <rect x="6" y={y} width="2" height="2" rx="0.5" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 export function CheckRow({
   label,
   hint,
@@ -1182,6 +484,7 @@ export function CheckRow({
   onDrop?: () => void;
   onDragEnd?: () => void;
 }) {
+  const ds = useDesignSystem();
   return (
     <button
       className={`dropdown-item cols-row ${dragging ? "is-dragging" : ""} ${
@@ -1216,9 +519,101 @@ export function CheckRow({
       </span>
       {draggable && (
         <span className="cols-drag-handle" aria-hidden="true">
-          <DragHandleIcon />
+          {ds === "skillcat" ? <GripDotsIcon /> : <DragHandleIcon />}
         </span>
       )}
     </button>
   );
 }
+
+/* ─────────────── Filter bar fields (2026-12-10) ─────────────── */
+
+/** Audience, Trade and Partnership as three Filter bar fields over one shared
+ *  `tags` list. `update` maps the previous list to the next, so the three can
+ *  never clobber each other. Match with `matchesTagGroups`. */
+export function tagFields(
+  tags: string[],
+  update: (fn: (prev: string[]) => string[]) => void,
+): FilterField[] {
+  return [
+    { key: "audience", label: "Audience", items: AUDIENCE_OPTIONS, tip: FILTER_TIPS.tags.audience },
+    { key: "trade", label: "Trade", items: TRADE_TAGS, tip: FILTER_TIPS.tags.trade },
+    { key: "partnership", label: "Partnership", items: PARTNERSHIP_TAGS, tip: FILTER_TIPS.tags.partnership },
+  ].map((t) => ({
+    key: t.key,
+    label: t.label,
+    tip: t.tip,
+    groups: [{ items: t.items }],
+    value: tags.filter((x) => t.items.includes(x)),
+    onChange: (next: string[]) => update((prev) => [...prev.filter((x) => !t.items.includes(x)), ...next]),
+  }));
+}
+
+/** The shared Created By field: in-house and B2B creators in two groups. */
+export function useCreatedByField(value: string[], onChange: (v: string[]) => void): FilterField {
+  const b2b = useCreatedByB2B();
+  return {
+    key: "creators",
+    label: "Created By",
+    tip: CREATED_BY_TIP,
+    groups: [
+      { label: "Made in house", items: CREATED_BY_IN_HOUSE },
+      { label: "B2B customers", items: b2b },
+    ],
+    value,
+    onChange,
+  };
+}
+
+/** The Tasks filters, in the Filter menu's order. `omit` drops fields a
+ *  picker doesn't offer. */
+export function useTaskFilterFields(
+  filters: FilterState,
+  setFilters: (update: (prev: FilterState) => FilterState) => void,
+  omit: string[] = [],
+): FilterField[] {
+  const certifications = useCertificationOptions();
+  const set = (key: keyof FilterState) => (next: string[]) => setFilters((prev) => ({ ...prev, [key]: next }));
+  const creators = useCreatedByField(filters.creators, set("creators"));
+  const fields: FilterField[] = [
+    { key: "types", label: "Task Type", tip: FILTER_TIPS.tasks.type, groups: [{ items: [...TASK_TYPES] }], value: filters.types, onChange: set("types") },
+    {
+      key: "certifications",
+      label: "Certifications",
+      tip: FILTER_TIPS.tasks.certifications,
+      groups: [{ items: certifications }],
+      value: filters.certifications,
+      onChange: set("certifications"),
+    },
+    creators,
+    { key: "visibilities", label: "Visibility", tip: FILTER_TIPS.tasks.visibility, groups: [{ items: [...VISIBILITIES] }], value: filters.visibilities, onChange: set("visibilities") },
+    {
+      key: "subscription",
+      label: "Requires Subscription?",
+      tip: FILTER_TIPS.tasks.subscription,
+      groups: [{ items: [...SUBSCRIPTION_OPTIONS] }],
+      value: filters.subscription,
+      onChange: set("subscription"),
+    },
+    ...tagFields(filters.tags, (fn) => setFilters((prev) => ({ ...prev, tags: fn(prev.tags) }))),
+    {
+      key: "discoverable",
+      label: "Discoverable",
+      tip: FILTER_TIPS.tasks.discoverable,
+      groups: [{ items: [...DISCOVERABLE_OPTIONS] }],
+      value: filters.discoverable,
+      onChange: set("discoverable"),
+    },
+  ];
+  return fields.filter((f) => !omit.includes(f.key));
+}
+
+export const NO_TASK_FILTERS: FilterState = {
+  creators: [],
+  certifications: [],
+  discoverable: [],
+  subscription: [],
+  types: [],
+  visibilities: [],
+  tags: [],
+};

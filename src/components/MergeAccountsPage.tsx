@@ -86,7 +86,7 @@ const STEPS = [
     label: "Conflicts",
     title: "Merge Learning Records",
     desc: "All records from the Secondary merge into the Primary. Expand any row to see what's moving. Where only one record can exist, resolve the conflict.",
-    tip: "Records simply move across unless the merged account can only hold one of them — one proficiency per skill, one entry per certification path. Those are the conflicts listed here, and the record you do not keep is discarded rather than archived, so the choice is final.",
+    tip: "Records simply move across unless the merged account can only hold one of them — one entry per certification path. Those are the conflicts listed here, and the record you do not keep is discarded rather than archived, so the choice is final.",
   },
   {
     id: "review",
@@ -118,7 +118,6 @@ export function detailRows(u: MergeUser) {
   return [
     { k: "Email", v: u.email },
     { k: "Phone Number", v: u.phone },
-    { k: "Login Method", v: u.login },
     { k: "Account Created", v: u.created },
     { k: "Subscription", v: u.sub.active ? subLabel(u.sub) : "" },
     { k: "Company Details", v: u.company ?? "" },
@@ -950,14 +949,16 @@ export function MergeAccountsPage({
                   decision is made as before, and stays red throughout, because
                   the decisions do not stop being consequential once they are
                   answered. The count is the number of decisions on the screen
-                  (always 2 in this data, which is what the body's "These two"
-                  is written against). */}
+                  (1 since PRD-620 dropped the skill-proficiency conflict, so
+                  title and body agree in number with the count). */}
               <NoteCard
                 tone="danger"
                 icon={<WarnTriangleIcon />}
                 className="mgf-note"
-                title={`${activeConflicts.length} Decisions Required`}
-                body={t("These two require a confirmation on how to proceed. Please check with the Product or Engineering Teams in case of any questions")}
+                title={`${activeConflicts.length} ${activeConflicts.length === 1 ? "Decision" : "Decisions"} Required`}
+                body={t(activeConflicts.length === 1
+                  ? "This requires a confirmation on how to proceed. Please check with the Product or Engineering Teams in case of any questions"
+                  : "These require a confirmation on how to proceed. Please check with the Product or Engineering Teams in case of any questions")}
               />
 
               {/* Each conflict is a flat field: the record as its label, the two
@@ -1013,12 +1014,6 @@ export function MergeAccountsPage({
                 <CompareTable
                   rows={[
                     { k: "Email", a: p.email, b: s.email, strikeB: true },
-                    {
-                      k: "Login Method",
-                      a: `${p.login} · preserved`,
-                      b: s.login,
-                      strikeB: true,
-                    },
                     {
                       k: "Learning Records",
                       a: Object.values(p.data).reduce((x, y) => x + y, 0),

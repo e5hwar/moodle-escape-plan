@@ -1,16 +1,14 @@
-import { fileRulesOf, supportsGrading, type Question } from "../data/questionBank";
+import { supportsGrading, type Question } from "../data/questionBank";
 import { CheckIcon } from "./icons";
 
 /** A question's prompt and whatever answer data its type carries — options
- *  with the correct ones ticked, True/False, match pairs, the scale, the file
- *  rules. The admin's read-only look, shared by Select Questions' preview and
+ *  with the correct ones ticked, True/False, match pairs, the scale. The admin's read-only look, shared by Select Questions' preview and
  *  the Question Bank's row preview panel. `hideText` drops the prompt where the
  *  surface already titles itself with it. */
 export function QuestionAnswers({ question, hideText = false }: { question: Question; hideText?: boolean }) {
   // An ungraded True/False has no correct value to tick.
   const tfAnswer =
     question.gradingEnabled && supportsGrading(question.type) ? question.tfAnswer : undefined;
-  const files = question.type === "File upload" ? fileRulesOf(question) : null;
   return (
     <div className="qpv">
       {!hideText && <p className="qpv-text">{question.text}</p>}
@@ -55,12 +53,6 @@ export function QuestionAnswers({ question, hideText = false }: { question: Ques
           {question.scale.minLabel || question.scale.maxLabel
             ? ` (${question.scale.minLabel ?? ""} … ${question.scale.maxLabel ?? ""})`
             : ""}
-        </p>
-      )}
-      {files && (
-        <p className="qpv-note">
-          Up to {files.maxFiles} file
-          {files.maxFiles === 1 ? "" : "s"}, {files.maxSizeMb} MB each · {files.fileTypes.join(", ")}
         </p>
       )}
       {question.type === "Short answer" && (

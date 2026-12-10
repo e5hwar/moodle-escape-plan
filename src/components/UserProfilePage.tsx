@@ -1,4 +1,5 @@
 import { useDsText } from "../designSystem";
+import { FILTER_TIPS } from "../data/filterTips";
 import { UserAvatar } from "./UserAvatar";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
@@ -40,9 +41,7 @@ import type { ConfirmField } from "./ConfirmCard";
 import { loginAs } from "./loginAs";
 import { leave, useTouchedKeys } from "./fieldFlags";
 import { ConfirmCard } from "./ConfirmCard";
-import { Dropdown } from "./Dropdown";
-import { PillTrigger, SectionedMultiSelect, summarize } from "./Filters";
-import { FILTER_TIPS } from "../data/filterTips";
+import { AppliedFilters, FilterButton, type FilterField } from "./FilterBar";
 import type { SortDir } from "./AwardTableParts";
 import { NO_CHANGES_TIP, PrmModal } from "./PrmModal";
 import { RowKebab, RowMenu, type RowMenuItem } from "./RowMenu";
@@ -318,8 +317,9 @@ export function UserProfilePage({ user: seedUser }: { user: User }) {
                   header 3-dot menu's "Edit User Details". */}
               {/* Four equal columns, in the user's order (2026-10-04): Language
                   · Industry · Goal · Notification / Attribution · Zip ·
-                  Joined · Last Access / Portfolio Link, which spans its whole row
-                  so a narrow card never cuts the link short. */}
+                  Joined · Last Access / Portfolio Link · Company (PRD-655: the
+                  company the user typed, plain text), side by side on the
+                  last row. */}
               <ConfirmCard
                 title="Profile"
                 fillBlanks
@@ -348,8 +348,8 @@ export function UserProfilePage({ user: seedUser }: { user: User }) {
                     >
                       {p.portfolioUrl}
                     </a>,
-                    "row",
                   ],
+                  ["Company", p.fields.currentCompany],
                 ]}
               />
 
@@ -1102,46 +1102,22 @@ function PurchasesSection({ purchases }: { purchases: Purchase[] }) {
     ];
   }
 
-  /* The shared filter pill (Figma 1288:2876 "Filters - Unapplied"). It rides in
-     the card HEAD beside the title (1290:2991), which is the same slot the
-     Awards card gives its Download All button — not a row of its own above the
-     table. */
+  /* The Filter bar (2026-12-10): Filter ▾ in the card head beside the title,
+     the applied chip row at the top of the card body. Both portal their
+     panels — the card is `overflow: hidden` (it clips its own r12). */
+  const filterFields: FilterField[] = [
+    {
+      key: "type",
+      label: t("Purchase Type"),
+      tip: FILTER_TIPS.profile.purchaseType,
+      groups: [{ items: PURCHASE_TYPE_LABELS }],
+      value: typeFilter,
+      onChange: setTypeFilter,
+    },
+  ];
   const typePill = (
-    /* No `.filters` wrapper: that is the list pages' filter ROW, and its own
-       padding and margin were inflating this head to 79px. The head is already
-       the flex row the pill needs. */
     <div className="prof-filters">
-      {/* `overlay`: the card is `overflow: hidden` (it clips its own r12), so a
-          panel laid out inside it would be cut off — portal it to the body.
-          `align="right"`: the panel hangs from the pill's right edge, which is
-          the card's right edge — left-aligned it would run off the card. */}
-      <Dropdown
-        width={220}
-        overlay
-        align="right"
-        constrainHeight
-        trigger={({ open, toggle }) => (
-          <PillTrigger
-            label={t("Purchase Type")}
-            tip={FILTER_TIPS.profile.purchaseType}
-            value={summarize(typeFilter, PURCHASE_TYPE_LABELS)}
-            open={open}
-            toggle={toggle}
-            onClear={() => setTypeFilter([])}
-          />
-        )}
-      >
-        {({ close }) => (
-          <SectionedMultiSelect
-            sections={[{ items: PURCHASE_TYPE_LABELS }]}
-            value={typeFilter}
-            onApply={(v) => {
-              setTypeFilter(v);
-              close();
-            }}
-          />
-        )}
-      </Dropdown>
+      <FilterButton fields={filterFields} overlay />
     </div>
   );
 
@@ -1165,6 +1141,11 @@ function PurchasesSection({ purchases }: { purchases: Purchase[] }) {
       trailing={typePill}
       tableBody
     >
+      {typeFilter.length > 0 && (
+        <div className="prof-applied-filters">
+          <AppliedFilters fields={filterFields} overlay />
+        </div>
+      )}
       {/* Same as the Awards card: the table fills the card and only scrolls
           sideways below its own column-width sum. */}
       <div

@@ -1,13 +1,12 @@
 import { useDsText } from "../designSystem";
+import { FILTER_TIPS } from "../data/filterTips";
 import { useEffect, useMemo, useState } from "react";
 import { SUBSCRIPTION_FILTER_OPTIONS, subscriptionFilterLabel, subscriptionText, type User } from "../data/users";
 import { PrmModal } from "./PrmModal";
 import { TableCols } from "./TableCols";
 import { MultiSelectTags } from "./MultiSelectTags";
-import { Dropdown } from "./Dropdown";
 import { Stepper } from "./Stepper";
-import { PillTrigger, SectionedMultiSelect, summarize } from "./Filters";
-import { FILTER_TIPS } from "../data/filterTips";
+import { AppliedFilters, FilterButton, type FilterField } from "./FilterBar";
 import { EntitySearch, type SearchScope } from "./UsersSearch";
 import { TableEmpty } from "./TableEmpty";
 import {
@@ -34,7 +33,7 @@ import {
  *
  * The picker itself is the shared table picker (Figma 682:2321, the `.stm-*`
  * chrome Select Tasks / Select Users / Select Questions all run on): search,
- * filter pills, table, pagination inside PrmModal's `pickFull` shell. It is
+ * Filter bar, table, pagination inside PrmModal's `pickFull` shell. It is
  * uncapped — one grant can comp any number of users — so it carries a
  * select-all in the header and counts what's ticked in the pagination row.
  *
@@ -72,6 +71,11 @@ type SortKey =
   | "subscription"
   | "attempts";
 type SortDir = "asc" | "desc";
+
+/** "1 Attempt" / "3 Attempts" — the Attempts filter's option labels. */
+function attemptsLabel(n: number) {
+  return `${n} ${n === 1 ? "Attempt" : "Attempts"}`;
+}
 
 function companyOf(u: User) {
   return u.userType === "B2B" && u.companyName ? u.companyName : "";
@@ -237,6 +241,7 @@ export function SelectGrantUsersModal({
   const [subs, setSubs] = useState<string[]>([]);
   const [companies, setCompanies] = useState<string[]>([]);
   const [roles, setRoles] = useState<string[]>([]);
+  const [attempts, setAttempts] = useState<string[]>([]);
   const [picked, setPicked] = useState<string[]>(value);
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({
@@ -256,7 +261,7 @@ export function SelectGrantUsersModal({
     return () => document.removeEventListener("keydown", onKey);
   }, [onCancel]);
 
-  /* Company names + how many candidates each has — the pill's options and the
+  /* Company names + how many candidates each has — the Company filter's options and the
      search bar's `Company:` scope share both. */
   const companyOptions = useMemo(() => {
     const counts = new Map<string, number>();
@@ -268,8 +273,17 @@ export function SelectGrantUsersModal({
   }, [candidates]);
   const allCompanies = companyOptions.names;
 
+  /* Attempts options are the counts the candidates actually have on this
+     Quiz, low to high ("0 Attempts" first) — so "everyone who has used both
+     attempts" is one tick. Only when the picker knows attempts at all. */
+  const attemptOptions = useMemo(() => {
+    if (!attemptsOf) return [];
+    const counts = new Set(candidates.map((u) => attemptsOf(u.id)));
+    return [...counts].sort((a, b) => a - b).map(attemptsLabel);
+  }, [candidates, attemptsOf]);
+
   /* One scope, exactly as on the Users page: picking a company in the bar is a
-     pending draft until Enter, which moves it into the Company pill below. */
+     pending draft until Enter, which moves it into the Company filter. */
   const scopes: SearchScope[] = [
     {
       token: "Company",
@@ -302,9 +316,15 @@ export function SelectGrantUsersModal({
       if (subs.length && !subs.includes(subscriptionFilterLabel(u))) return false;
       if (roles.length && !roles.includes(u.role)) return false;
       if (companies.length && !companies.includes(companyOf(u))) return false;
+      if (
+        attemptsOf &&
+        attempts.length &&
+        !attempts.includes(attemptsLabel(attemptsOf(u.id)))
+      )
+        return false;
       return true;
     });
-  }, [candidates, committedQuery, types, subs, roles, companies]);
+  }, [candidates, committedQuery, types, subs, roles, companies, attempts, attemptsOf]);
 
   const sorted = useMemo(() => {
     const arr = [...filtered].sort((a, b) => {
@@ -372,6 +392,17 @@ export function SelectGrantUsersModal({
     };
   }
 
+  /* Attempts only when the picker knows attempts at all. */
+  const filterFields: FilterField[] = [
+    { key: "type", label: t("User Type"), tip: FILTER_TIPS.userPicker.type, groups: [{ items: USER_TYPES }], value: types, onChange: resetPage(setTypes) },
+    { key: "subscription", label: "Subscription", tip: FILTER_TIPS.userPicker.subscription, groups: [{ items: SUBSCRIPTIONS }], value: subs, onChange: resetPage(setSubs) },
+    { key: "role", label: "Role", tip: FILTER_TIPS.userPicker.role, groups: [{ items: ROLES }], value: roles, onChange: resetPage(setRoles) },
+    { key: "company", label: "Company", tip: FILTER_TIPS.userPicker.company, groups: [{ items: allCompanies }], value: companies, onChange: resetPage(setCompanies) },
+    ...(attemptsOf
+      ? [{ key: "attempts", label: "Attempts", tip: FILTER_TIPS.userPicker.attempts, groups: [{ items: attemptOptions }], value: attempts, onChange: resetPage(setAttempts) }]
+      : []),
+  ];
+
   return (
     <PrmModal
       drawer
@@ -385,117 +416,33 @@ export function SelectGrantUsersModal({
     >
       <div className="stm">
         <div className="stm-toolbar">
-          <EntitySearch
-            scopes={scopes}
-            placeholder={t("Search Users by Name, Email, or Phone...")}
-            query={committedQuery}
-            onCommit={(q) => {
-              setCommittedQuery(q);
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <EntitySearch
+                scopes={scopes}
+                placeholder={t("Search Users by Name, Email, or Phone...")}
+                query={committedQuery}
+                onCommit={(q) => {
+                  setCommittedQuery(q);
+                  setPage(1);
+                }}
+              />
+            </div>
+            <FilterButton fields={filterFields} />
+          </div>
+
+          <AppliedFilters
+            fields={filterFields}
+            onClearAll={() => {
+              setTypes([]);
+              setSubs([]);
+              setRoles([]);
+              setCompanies([]);
+              setAttempts([]);
               setPage(1);
             }}
+            className="stm-filters"
           />
-
-          <div className="filters stm-filters">
-            <Dropdown
-              width={200}
-              trigger={({ open, toggle: tg }) => (
-                <PillTrigger
-                  label={t("User Type")}
-                  tip={FILTER_TIPS.userPicker.type}
-                  value={summarize(types, USER_TYPES)}
-                  open={open}
-                  toggle={tg}
-                  onClear={() => resetPage(setTypes)([])}
-                />
-              )}
-            >
-              {({ close }) => (
-                <SectionedMultiSelect
-                  sections={[{ items: USER_TYPES }]}
-                  value={types}
-                  onApply={(v) => {
-                    resetPage(setTypes)(v);
-                    close();
-                  }}
-                />
-              )}
-            </Dropdown>
-
-            <Dropdown
-              width={220}
-              trigger={({ open, toggle: tg }) => (
-                <PillTrigger
-                  label="Subscription"
-                  tip={FILTER_TIPS.userPicker.subscription}
-                  value={summarize(subs, SUBSCRIPTIONS)}
-                  open={open}
-                  toggle={tg}
-                  onClear={() => resetPage(setSubs)([])}
-                />
-              )}
-            >
-              {({ close }) => (
-                <SectionedMultiSelect
-                  sections={[{ items: SUBSCRIPTIONS }]}
-                  value={subs}
-                  onApply={(v) => {
-                    resetPage(setSubs)(v);
-                    close();
-                  }}
-                />
-              )}
-            </Dropdown>
-
-            <Dropdown
-              width={220}
-              trigger={({ open, toggle: tg }) => (
-                <PillTrigger
-                  label="Role"
-                  tip={FILTER_TIPS.userPicker.role}
-                  value={summarize(roles, ROLES)}
-                  open={open}
-                  toggle={tg}
-                  onClear={() => resetPage(setRoles)([])}
-                />
-              )}
-            >
-              {({ close }) => (
-                <SectionedMultiSelect
-                  sections={[{ items: ROLES }]}
-                  value={roles}
-                  onApply={(v) => {
-                    resetPage(setRoles)(v);
-                    close();
-                  }}
-                />
-              )}
-            </Dropdown>
-
-            <Dropdown
-              width={260}
-              trigger={({ open, toggle: tg }) => (
-                <PillTrigger
-                  label="Company"
-                  tip={FILTER_TIPS.userPicker.company}
-                  value={summarize(companies, allCompanies)}
-                  open={open}
-                  toggle={tg}
-                  onClear={() => resetPage(setCompanies)([])}
-                />
-              )}
-            >
-              {({ close }) => (
-                <SectionedMultiSelect
-                  sections={[{ items: allCompanies }]}
-                  value={companies}
-                  onApply={(v) => {
-                    resetPage(setCompanies)(v);
-                    close();
-                  }}
-                />
-              )}
-            </Dropdown>
-          </div>
         </div>
 
         <div className="stm-table-wrap">

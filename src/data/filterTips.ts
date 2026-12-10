@@ -29,6 +29,16 @@ export const FILTER_TIPS = {
   tasks: {
     type: "Show only Quizzes, only Hands-On Tasks, only xAPI Tasks or only Resources.",
     certifications: "Show Tasks used in the chosen Certifications.",
+    visibility: "Show only Tasks learners can see, or only hidden ones.",
+    subscription: "Show only Tasks open on the free trial, or only subscriber-only ones.",
+    discoverable: "Show only Tasks learners can find in search, or only ones they can't.",
+  },
+
+  /** Audience / Trade / Partnership tags — shared by Tasks and Certifications. */
+  tags: {
+    audience: "Show only what's tagged for the chosen audiences.",
+    trade: "Show only what's tagged with the chosen Trades.",
+    partnership: "Show only what's tagged with the chosen partnerships.",
   },
 
   /** Certifications list (CertFilters.tsx). */
@@ -36,6 +46,9 @@ export const FILTER_TIPS = {
     industry: "Show Certifications that sit in the chosen Industries and Sub-Industries.",
     careerStage: "Show Certifications aimed at the chosen career stages.",
     type: "Show only Certifications of the chosen type.",
+    visibility: "Show only Certifications learners can see, or only hidden ones.",
+    archived: "Show archived Certifications, or hide them.",
+    setup: "Show only Certifications whose post-creation setup is still incomplete, or only finished ones.",
   },
 
   /** Companies list (CompanyFilters.tsx). */
@@ -44,6 +57,11 @@ export const FILTER_TIPS = {
     status: "Show only companies whose subscription is in the chosen state.",
     industry: "Show only companies working in the chosen Trades.",
     partnership: "Show only companies that came in through the chosen partnerships.",
+    signUp: "Show only companies that signed up the chosen way.",
+    billingCycle: "Show only companies billed monthly, or only yearly.",
+    paymentMethod: "Show only companies paying the chosen way.",
+    csm: "Show only companies looked after by the chosen CSMs.",
+    salesRep: "Show only companies owned by the chosen sales reps.",
     // The range never hides a row — it only sets the window Seat Changes sums.
     dateRange: "Sets the period the Seat Changes column counts. Doesn't filter companies.",
   },
@@ -53,6 +71,9 @@ export const FILTER_TIPS = {
     type: "Show only B2C users, only B2B users, or both.",
     subscription: "Show only users on the chosen subscriptions.",
     company: "Show only users who belong to the chosen companies.",
+    role: "Show only users in the chosen roles.",
+    goal: "Show only users who picked the chosen goals at sign-up.",
+    industry: "Show only users who picked the chosen industries at sign-up.",
   },
 
   /** Hands-On Task Submissions — the table row and the review queue's copy. */
@@ -71,6 +92,9 @@ export const FILTER_TIPS = {
     subCategory: "Show only questions in the chosen Sub-Categories.",
     type: "Show only questions of the chosen types.",
     status: "Show only Active or only Archived questions.",
+    grading: "Show only graded or only ungraded questions.",
+    quizzes: "Show only questions used in the chosen Quizzes.",
+    forms: "Show only questions used in the chosen Feedback Forms.",
   },
 
   /** Skills — the page that set the convention. */
@@ -95,6 +119,9 @@ export const FILTER_TIPS = {
     quiz: "Show only attempts at the chosen Quizzes.",
     certification: "Show attempts at Quizzes that sit inside the chosen Certifications.",
     status: "Show only attempts in the chosen states.",
+    attempt: "Show only first attempts, second attempts, and so on.",
+    started: "Show only attempts started inside the chosen dates.",
+    completed: "Show only attempts finished inside the chosen dates.",
   },
 
   /** Who Paid — the Certification page and the Quiz page. */
@@ -102,6 +129,8 @@ export const FILTER_TIPS = {
     certification: "Show only purchases of the chosen Certifications.",
     quiz: "Show only purchases of the chosen Quizzes.",
     access: "Show only what was paid for, or only what was granted free.",
+    platform: "Show only purchases made on the chosen platforms.",
+    refunded: "Show only refunded purchases, or only ones that weren't.",
   },
 
   /** The Full Profile's Purchases & Bills card. */
@@ -148,6 +177,7 @@ export const FILTER_TIPS = {
     subscription: "Narrow the list to users on the chosen subscriptions.",
     role: "Narrow the list to users in the chosen roles.",
     company: "Narrow the list to users at the chosen companies.",
+    attempts: "Narrow the list to users who have made the chosen number of attempts on this Quiz.",
   },
 
   /** Select Tasks, and SelectRequirementModal's Task list (Add Requirement, Add Existing Tasks, Feedback Forms' Add Tasks). */

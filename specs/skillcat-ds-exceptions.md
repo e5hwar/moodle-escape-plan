@@ -189,3 +189,11 @@ Every component on Figma "03 · Components" (17007:4) was compared with the code
 - Bulk-upload errors: Row · name · Issue only (Category / Sub-Category or Course / Lesson and Type drop).
 - Review Name Change: the ID stacks above the fields, the hover magnifier is off (clicking opens the full view), and the I / R / A keycaps drop from the footer (518 > 502). The shortcuts still work.
 - Assign Industries: the row splits 2 : 3 so the select's placeholder fits on one line. A multiselect placeholder never wraps in this look.
+
+## Edit Columns — PRD-659 (2026-12-09)
+
+SkillCat look only (Play Area / Lab / Light untouched), matched to the reference People › Columns menu (e-learning-dashboard.pages.dev/people) and the user's screenshot:
+- No "Fixed columns" section (`.cols-fixed-section` hidden).
+- Panel sizes to its labels, min 200 (overrides the shared `width={300}`).
+- Ticked rows stay Regular 16/20; "Active columns" / "None" / "All" are Regular 14/20, not uppercase.
+- Drag grip = 16×20 slot with an 8×14 two-column, four-row dot grid (`GripDotsIcon` in Filters.tsx, rendered only in this look).

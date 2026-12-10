@@ -11,7 +11,8 @@
      the copy starts getting truncated in the app. Past it the shell and the
      counter turn amber and the label row warns — advisory only, no gate.
      NAMES ONLY: descriptions and every rich-text field have no warning tier
-     (the user, 2026-10-01) — just the counter and the hard limit. */
+     (the user, 2026-10-01) — just the counter and the hard limit. One
+     exception: Certification › Announcement Banner Text (PRD-616). */
 
 /** Names, titles, labels — every short single-line field. */
 export const NAME_MAX = 128;
@@ -21,6 +22,11 @@ export const NAME_SUGGESTED = 52;
 /** Descriptions and every other long-form field (rich text, notes). No
  *  suggested length — they never warn. */
 export const DESCRIPTION_MAX = 512;
+
+/** Certification Announcement › Banner Text (PRD-616): the name limit, final.
+ *  It also takes the names' warning at NAME_SUGGESTED, the one rich-text
+ *  field that does (`RichTextField suggestedLength`). */
+export const BANNER_TEXT_MAX = NAME_MAX;
 
 /** The suggested length that goes with a limit: only names have one.
  *  Undefined for descriptions and for a field's own limit (Spotlight's), so a

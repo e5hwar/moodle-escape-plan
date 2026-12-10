@@ -3025,6 +3025,48 @@ html[data-ds="skillcat"] :is(.btn-publish, .btn-save-draft, .prm-cta, .prm-quiet
   color: #404040;
 }
 
+/* Edit Columns (PRD-659, 2026-12-09): no "Fixed columns" section in this
+   look — the always-on columns aren't listed at all. Panel sizes to its
+   labels (min 200) instead of the shared 300; ticked rows stay Regular 16/20;
+   None / All are Regular 14/20; the grip is a 16×20 slot holding the 8×14
+   dot grid (GripDotsIcon). Reference: e-learning-dashboard People › Columns. */
+html[data-ds="skillcat"] .cols-menu .cols-fixed-section {
+  display: none;
+}
+html[data-ds="skillcat"] .cols-menu .cols-fixed-section + .dropdown-section {
+  margin-top: 0;
+}
+html[data-ds="skillcat"] .dropdown:has(> .cols-menu) {
+  width: auto !important;
+  min-width: 200px;
+}
+html[data-ds="skillcat"] .cols-menu .dropdown-item.cols-row:has(> .checkbox.checked) {
+  font-weight: 400;
+}
+html[data-ds="skillcat"] .cols-menu .cols-row-label {
+  line-height: 20px;
+  white-space: nowrap;
+}
+html[data-ds="skillcat"] .cols-menu .dropdown-allnone button {
+  font-weight: 400;
+  line-height: 20px;
+}
+/* The reference reads "Active columns" / "None" as written, not as caps eyebrows. */
+html[data-ds="skillcat"] .cols-menu :is(.dropdown-section-label, .dropdown-allnone button) {
+  text-transform: none;
+  letter-spacing: normal;
+}
+html[data-ds="skillcat"] .cols-menu .cols-drag-handle {
+  width: 16px;
+  height: 20px;
+  justify-content: center;
+  flex-shrink: 0;
+}
+html[data-ds="skillcat"] .cols-menu .cols-drag-handle svg {
+  width: 8px;
+  height: 14px;
+}
+
 /* Edit Columns' always-on rows ("Fixed columns") are Menu / Items too: 36 min,
    padding 8, radius 8, Regular 16 — grey like the Menu's Locked tone, since
    they can't be switched off or moved. (index.css draws them 32 / Medium white.) */
@@ -3135,6 +3177,26 @@ html[data-ds="skillcat"] .lang-field.has-warning,
 html[data-ds="skillcat"] .lang-field.has-warning:hover,
 html[data-ds="skillcat"] .lang-field.has-warning:focus-within {
   border-color: var(--sc-warning);
+}
+/* Rich text and the characters-left counter take the same error / warning
+   colours: the DS `.rte-field` border and `.lang-field-count` grey above
+   outranked index.css's `.has-error` / `.has-warning` / `.is-over` /
+   `.is-warn`, so no rich-text field or counter ever turned red or amber. */
+html[data-ds="skillcat"] .rte-field.has-error,
+html[data-ds="skillcat"] .rte-field.has-error:hover,
+html[data-ds="skillcat"] .rte-field.has-error:focus-within {
+  border-color: var(--sc-error);
+}
+html[data-ds="skillcat"] .rte-field.has-warning,
+html[data-ds="skillcat"] .rte-field.has-warning:hover,
+html[data-ds="skillcat"] .rte-field.has-warning:focus-within {
+  border-color: var(--sc-warning);
+}
+html[data-ds="skillcat"] .lang-field-count.is-over {
+  color: var(--sc-error);
+}
+html[data-ds="skillcat"] .lang-field-count.is-warn {
+  color: var(--sc-warning);
 }
 html[data-ds="skillcat"] .lang-field.is-disabled {
   opacity: 1;
@@ -4242,3 +4304,226 @@ html[data-ds="skillcat"] .prm--drawer :is(.qbu-err-c-q, .qbu-err-c-issue) {
   flex: 1 1 0;
   min-width: 0;
 }
+
+/* ===== Filter bar (2026-12-10) =====
+   FilterBar.tsx: a "Filter ▾" button closing the search toolbar, and under it
+   a boxed row of applied-filter chips ("Field | is | values | ×"), a + and
+   "Clear filters". The menus are the filter-family dropdown (Figma 772:1108)
+   plus field rows (icon · label · ›) and a ‹ back header. */
+html[data-ds="skillcat"] .fbar-button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 12px 0 16px;
+  background: linear-gradient(var(--sc-surface-control), var(--sc-surface-control)), var(--sc-bg-canvas);
+  border: 1px solid var(--sc-border-default);
+  border-radius: 8px;
+  color: var(--sc-text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 20px;
+  cursor: pointer;
+}
+html[data-ds="skillcat"] .fbar-button:hover { border-color: var(--sc-border-muted); }
+html[data-ds="skillcat"] .fbar-button.open { border-color: var(--sc-border-focus); }
+html[data-ds="skillcat"] .fbar-button svg {
+  color: var(--sc-text-secondary);
+  transition: transform 160ms ease;
+}
+html[data-ds="skillcat"] .fbar-button.open svg { transform: rotate(180deg); }
+
+/* No filters: no box, and search → table keeps its 24 (the toolbar's 12 + 12). */
+html[data-ds="skillcat"] .toolbar + .filters.fbar-row--empty,
+html[data-ds="skillcat"] :has(> .tasks-title):has(> .toolbar + .filters) > .toolbar + .filters.fbar-row--empty {
+  min-height: 0;
+  padding-bottom: 12px;
+}
+html[data-ds="skillcat"] .filters.fbar-row { display: block; }
+html[data-ds="skillcat"] .fbar-box {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 46px;
+  padding: 8px 8px 8px 8px;
+  background: var(--sc-surface-row-hover-subtle);
+  border: 1px solid var(--sc-border-subtle);
+  border-radius: 8px;
+}
+html[data-ds="skillcat"] .fbar-chips {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+html[data-ds="skillcat"] .fbar-chips > .dropdown-wrap { position: relative; }
+
+html[data-ds="skillcat"] .fbar-chip {
+  display: inline-flex;
+  align-items: stretch;
+  height: 28px;
+  max-width: 100%;
+  border: 1px solid var(--sc-border-default);
+  border-radius: 6px;
+  background: var(--sc-bg-canvas);
+  overflow: hidden;
+}
+html[data-ds="skillcat"] .fbar-chip-main {
+  display: inline-flex;
+  align-items: stretch;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+}
+html[data-ds="skillcat"] .fbar-chip-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+html[data-ds="skillcat"] .fbar-chip-seg + .fbar-chip-seg,
+html[data-ds="skillcat"] .fbar-chip-clear { border-left: 1px solid var(--sc-border-default); }
+html[data-ds="skillcat"] .fbar-chip-label { color: var(--sc-text-primary); font-weight: 500; }
+html[data-ds="skillcat"] .fbar-chip-op { color: var(--sc-text-secondary); }
+html[data-ds="skillcat"] .fbar-chip-value {
+  display: block;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 26px;
+  color: var(--sc-text-primary);
+  font-weight: 500;
+}
+html[data-ds="skillcat"] .fbar-chip-main:hover .fbar-chip-seg,
+html[data-ds="skillcat"] .fbar-chip.open .fbar-chip-seg { background: var(--sc-surface-row-hover); }
+html[data-ds="skillcat"] .fbar-chip-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  padding: 0;
+  background: none;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  color: var(--sc-text-secondary);
+  cursor: pointer;
+}
+html[data-ds="skillcat"] .fbar-chip-clear:hover {
+  color: var(--sc-text-primary);
+  background: var(--sc-surface-row-hover);
+}
+html[data-ds="skillcat"] .fbar-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: var(--sc-text-secondary);
+  cursor: pointer;
+}
+html[data-ds="skillcat"] .fbar-add:hover,
+html[data-ds="skillcat"] .fbar-add.open {
+  color: var(--sc-text-primary);
+  background: var(--sc-surface-row-hover);
+}
+html[data-ds="skillcat"] .fbar-clear {
+  flex: none;
+  align-self: center;
+  padding: 0 4px;
+  background: none;
+  border: 0;
+  color: var(--sc-text-secondary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 20px;
+  cursor: pointer;
+}
+html[data-ds="skillcat"] .fbar-clear:hover { color: var(--sc-text-primary); }
+
+/* The menu: one column whose list scrolls inside the panel's height cap. */
+html[data-ds="skillcat"] .fbar-menu {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-width: calc(100vw - 16px);
+}
+html[data-ds="skillcat"] .fbar-back {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  margin: 0 8px;
+  padding: 0 4px;
+  background: none;
+  border: 0;
+  box-shadow: inset 0 -1px 0 var(--sc-border-default);
+  color: var(--sc-text-primary);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+html[data-ds="skillcat"] .fbar-back svg { color: var(--sc-text-secondary); }
+html[data-ds="skillcat"] .fbar-back:hover svg { color: var(--sc-text-primary); }
+/* Under the back header the search is inset the same 8, so its hairline
+   lines up with the header's. */
+html[data-ds="skillcat"] .fbar-back + .dropdown-search { margin: 0 8px; padding-left: 8px; padding-right: 8px; }
+html[data-ds="skillcat"] .fbar-field { width: 100%; gap: 10px; text-align: left; }
+html[data-ds="skillcat"] .fbar-field-label { flex: 1; min-width: 0; }
+html[data-ds="skillcat"] .fbar-field-chevron {
+  display: inline-flex;
+  color: var(--sc-text-secondary);
+}
+html[data-ds="skillcat"] .fbar-field:hover .fbar-field-chevron { color: var(--sc-text-primary); }
+
+/* The date range button: calendar · value · ▾, the Filter button's shell. */
+html[data-ds="skillcat"] .fbar-date { gap: 8px; padding-left: 12px; }
+html[data-ds="skillcat"] .fbar-date > svg:first-child {
+  width: 16px;
+  height: 16px;
+  color: var(--sc-text-secondary);
+  transform: none;
+}
+html[data-ds="skillcat"] .fbar-date.open > svg:first-child { transform: none; }
+html[data-ds="skillcat"] .fbar-date-value { white-space: nowrap; }
+/* Its menu is a plain Menu surface (not the calendar's grey wash), headed by
+   the date's name. */
+html[data-ds="skillcat"] .dropdown--cal.drp-panel {
+  background: var(--sc-surface-menu);
+  border: 1px solid var(--sc-border-default);
+  border-radius: 8px;
+}
+html[data-ds="skillcat"] .drp-presets--menu .drp-heading {
+  text-transform: none;
+  display: flex;
+  align-items: center;
+  min-width: 160px;
+}
+/* A date field inside the Filter menu: the shortcuts under the back header. */
+html[data-ds="skillcat"] .fbar-menu--date { min-width: 240px; }
+/* Question Bank: its filter row sits inside `.qb-filters-row`, after the
+   recent searches, so the toolbar-adjacent rule above can't reach it. */
+html[data-ds="skillcat"] .qb-filters-row > .filters.fbar-row--empty { min-height: 0; padding-bottom: 12px; }
+/* Full Profile › Purchases & Bills: the Filter button in the card head sits
+   at the head's 32px control height; the chip row opens the card body. */
+html[data-ds="skillcat"] .prof-filters .fbar-button { height: 32px; }
+html[data-ds="skillcat"] .prof-applied-filters { padding: 0 16px 16px; }
+html[data-ds="skillcat"] .prof-applied-filters > .filters.fbar-row { padding-bottom: 0; min-height: 0; }

@@ -5,16 +5,18 @@ import { discoverableLabel, isIdUpload, subscriptionLabel, isPaid, taskCertifica
 // the import below and the <RotaryDialPreview /> render at the bottom of <div className="tasks-row">.
 // import { RotaryDialPreview } from "./RotaryDialPreview";
 import {
-  Filters,
+  useTaskFilterFields,
+  NO_TASK_FILTERS,
   EditColumnsButton,
   orderedColumns,
   type FilterState,
   type ColumnState,
 } from "./Filters";
 import type { OptionalColumn } from "../data/filters";
-import { pickTag, pickTags, matchesTagFilter, audienceOf, TRADE_TAGS, PARTNERSHIP_TAGS } from "../data/filters";
-import { SortIcon, AddIcon, RowEditIcon, RowEyeIcon, RowEyeOffIcon, RowKebabIcon, RowDeleteIcon, MenuPaidIcon, MenuAttemptsIcon, MenuProgressIcon, PagePrevIcon, PageNextIcon } from "./icons";
+import { pickTag, pickTags, matchesTagGroups, audienceOf, TRADE_TAGS, PARTNERSHIP_TAGS } from "../data/filters";
+import { SortIcon, AddIcon, RowEditIcon, RowEyeIcon, RowEyeOffIcon, RowKebabIcon, RowDeleteIcon, MenuPaidIcon, MenuAttemptsIcon, MenuMarkCompleteIcon, MenuCertIcon, PagePrevIcon, PageNextIcon } from "./icons";
 import { Dropdown } from "./Dropdown";
+import { AppliedFilters, FilterButton } from "./FilterBar";
 import { PrmModal } from "./PrmModal";
 import { TasksSearch } from "./TasksSearch";
 import { useDsText, menuGap } from "../designSystem";
@@ -187,7 +189,7 @@ export type TasksListState = {
 };
 
 export function TasksPage({
-  tasks: taskList,
+  tasks: allTasks,
   skills,
   onSetHidden,
   onDeleteTask,
@@ -199,6 +201,7 @@ export function TasksPage({
   onViewAttempts,
   onViewPayers,
   onManageProgress,
+  onManageCertProgress,
   onOpenQuestionBank,
   onOpenSkills,
   flash,
@@ -223,7 +226,11 @@ export function TasksPage({
   onEditTask: (task: Task) => void;
   onViewAttempts: (task: Task) => void;
   onViewPayers: (task: Task) => void;
+  /** Manage Progress for Task — Manage Completions scoped to this Task. */
   onManageProgress: (task: Task) => void;
+  /** Manage Progress for Certification — scoped to one Certification the
+   *  Task is in, picked in the menu when there is more than one (PRD-674). */
+  onManageCertProgress: (task: Task, certId: string) => void;
   onOpenQuestionBank?: () => void;
   onOpenSkills?: () => void;
   /** A toast handed back by a flow that finished and navigated here —
@@ -246,6 +253,10 @@ export function TasksPage({
   // Certification row opens its own. Held by id so the drawer follows the
   // working copy (a hide or delete from elsewhere updates or closes it).
   const [drawerId, setDrawerId] = useState<string | null>(null);
+  /* The ID Upload Task never appears in this list (PRD-650): it's added once
+     and can't be edited, so there's nothing for Admins to do with it. It
+     stays in the data for Certifications and Exam Reviews. */
+  const taskList = useMemo(() => allTasks.filter((t) => !isIdUpload(t)), [allTasks]);
   const drawerTask = drawerId ? taskList.find((t) => t.id === drawerId) : undefined;
   // Search bar: committedQuery only changes on Enter. The certification filter is
   // shared with the Filters row (filters.certifications) and applies on Enter.
@@ -262,6 +273,7 @@ export function TasksPage({
     visibilities: [],
     tags: [],
   });
+  const filterFields = useTaskFilterFields(filters, setFilters);
   const [columns, setColumns] = useState<ColumnState>(() => restore?.columns ?? {
     type: true,
     paid: false,
@@ -305,7 +317,7 @@ export function TasksPage({
       if (filters.subscription.length && !filters.subscription.includes(subscriptionLabel(t))) return false;
       if (filters.types.length && !filters.types.includes(t.type)) return false;
       if (filters.visibilities.length && !filters.visibilities.includes(t.hidden ? "Hidden" : "Visible")) return false;
-      if (filters.tags.length && !(handsOnOnly(t) && matchesTagFilter(t.tags, filters.tags))) return false;
+      if (filters.tags.length && !(handsOnOnly(t) && matchesTagGroups(t.tags, filters.tags))) return false;
       return true;
     });
   }, [committedQuery, filters, taskList]);
@@ -551,9 +563,10 @@ export function TasksPage({
                   query={committedQuery}
                   onCommit={setCommittedQuery}
                 />
+                <FilterButton fields={filterFields} />
               </div>
 
-              <Filters filters={filters} setFilters={setFilters} />
+              <AppliedFilters fields={filterFields} onClearAll={() => setFilters(NO_TASK_FILTERS)} />
             </div>
 
             <table ref={head.theadRef} className="table table-head">
@@ -638,6 +651,9 @@ export function TasksPage({
           onViewPayers={() => closePanelThen(() => onViewPayers(menu.task))}
           onViewAttempts={() => closePanelThen(() => onViewAttempts(menu.task))}
           onManageProgress={() => closePanelThen(() => onManageProgress(menu.task))}
+          onManageCertProgress={(certId) =>
+            closePanelThen(() => onManageCertProgress(menu.task, certId))
+          }
           onDelete={() => deleteTask(menu.task)}
         />
       )}
@@ -1066,6 +1082,7 @@ function TaskActionsMenu({
   onViewPayers,
   onViewAttempts,
   onManageProgress,
+  onManageCertProgress,
   onDelete,
 }: {
   task: Task;
@@ -1077,10 +1094,18 @@ function TaskActionsMenu({
   onViewPayers: () => void;
   onViewAttempts: () => void;
   onManageProgress: () => void;
+  onManageCertProgress: (certId: string) => void;
   onDelete: () => void;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
+  /* "Manage Progress for Certification" on a Task in more than one
+     Certification swaps this menu for a list of them (PRD-674) — the build
+     loads one scope at a time, so the admin names which. */
+  const [pickingCert, setPickingCert] = useState(false);
+  const certs = taskCertifications(task).filter(
+    (c): c is { name: string; id: string; industry?: string } => !!c.id,
+  );
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -1094,7 +1119,7 @@ function TaskActionsMenu({
        width measurement is unreliable, because the fallback `left` shrink-to-
        fits the menu against the viewport before it has been placed. */
     setPos({ top, right: Math.max(8, window.innerWidth - rect.right) });
-  }, [rect]);
+  }, [rect, pickingCert]);
 
   useEffect(() => {
     function onDoc(e: MouseEvent) {
@@ -1156,6 +1181,42 @@ function TaskActionsMenu({
   const hideReason = removeBlockedReason(task, skills, "hide");
   const deleteReason = removeBlockedReason(task, skills, "delete");
 
+  if (pickingCert) {
+    return (
+      <div
+        ref={ref}
+        className="u-menu"
+        role="menu"
+        aria-label={t("Manage Progress for Certification")}
+        style={{
+          top: pos ? pos.top : rect.bottom + menuGap(),
+          right: window.innerWidth - rect.right,
+          visibility: pos ? "visible" : "hidden",
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Names are data, so they skip the DS copy pass `item` applies. */}
+        {certs.map((c) => (
+          <button
+            key={c.id}
+            className="u-menu-item"
+            role="menuitem"
+            onClick={(e) => {
+              e.stopPropagation();
+              onManageCertProgress(c.id);
+              onClose();
+            }}
+          >
+            <span className="u-menu-item-icon">
+              <MenuCertIcon />
+            </span>
+            {c.name}
+          </button>
+        ))}
+      </div>
+    );
+  }
+
   return (
     <div
       ref={ref}
@@ -1179,7 +1240,29 @@ function TaskActionsMenu({
           {/* Only paid Tasks have payers to view. */}
           {isPaid(task) && item(<MenuPaidIcon />, "View Who Paid", onViewPayers)}
           {showAttempts && item(<MenuAttemptsIcon />, "View All Attempts", onViewAttempts)}
-          {item(<MenuProgressIcon />, "Manage User Progress", onManageProgress)}
+          {item(<MenuMarkCompleteIcon />, "Manage Progress for Task", onManageProgress)}
+          {certs.length > 1 ? (
+            <button
+              className="u-menu-item"
+              onClick={(e) => {
+                e.stopPropagation();
+                setPickingCert(true);
+              }}
+            >
+              <span className="u-menu-item-icon">
+                <MenuCertIcon />
+              </span>
+              {t("Manage Progress for Certification")}
+            </button>
+          ) : (
+            item(
+              <MenuCertIcon />,
+              "Manage Progress for Certification",
+              () => onManageCertProgress(certs[0].id),
+              false,
+              certs.length ? undefined : "Not in any Certification",
+            )
+          )}
           {item(<RowDeleteIcon />, "Delete Task", onDelete, true, deleteReason)}
         </>
       )}

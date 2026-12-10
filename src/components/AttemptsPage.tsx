@@ -1,4 +1,5 @@
 import { useDsText, menuGap } from "../designSystem";
+import { FILTER_TIPS } from "../data/filterTips";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   attemptDuration,
@@ -8,20 +9,21 @@ import {
   attemptsTaken,
   deleteAttempt as deleteStoredAttempt,
   grantAttempts,
+  isTakenAttempt,
+  markedCompleteTip,
   useAttemptStore,
   ATTEMPT_STATUSES,
   type Attempt,
   type AttemptStatus,
 } from "../data/attempts";
 import { isPaid, taskById, useLiveTasks } from "../data/tasks";
+import { useCompletions } from "../data/completions";
+import { markedCompleteAttempts } from "../data/certLookup";
 import { users as allUsers, type User } from "../data/users";
 import { todayIso, CURRENT_ADMIN } from "../data/certPurchases";
 import { GrantAttemptsModal } from "./GrantAttemptsModal";
-import { MultiPill } from "./UsersFilters";
-import { Dropdown } from "./Dropdown";
-import { PillTrigger, CascadingMultiSelect } from "./Filters";
-import { dateRangeIncludes, type DateRangeState } from "./DateRangeFilter";
-import { FILTER_TIPS } from "../data/filterTips";
+import { allTimeDateRange, isAllTimeRange, dateRangeIncludes, type DateRangeState } from "./DateRangeFilter";
+import { AppliedFilters, FilterButton, type FilterField } from "./FilterBar";
 import { PrmModal } from "./PrmModal";
 import { EntitySearch, type SearchScope } from "./UsersSearch";
 import { AddIcon, SortIcon, RowKebabIcon, RowExternalLinkIcon, RowDeleteIcon, PagePrevIcon, PageNextIcon } from "./icons";
@@ -47,7 +49,7 @@ type SortKey =
   | "grade";
 type SortDir = "asc" | "desc";
 
-/** Whether a row's stamp falls inside a More Filters range. The stamps are the
+/** Whether a row's stamp falls inside a Start / Completion Date range. The stamps are the
  *  page's own "Mon DD, YYYY · h:mm AM" labels, which `Date.parse` can't read —
  *  `stampTime` already knows how, so hand the range an ISO date instead. */
 function inRange(range: DateRangeState, stamp: string | null): boolean {
@@ -57,16 +59,16 @@ function inRange(range: DateRangeState, stamp: string | null): boolean {
   return dateRangeIncludes(range, new Date(t).toISOString());
 }
 
-/** Parse the "Mon DD, YYYY · h:mm AM" stamp to a sortable epoch. */
+/** Parse the "Mon DD, YYYY, h:mm AM" stamp to a sortable epoch (older saved
+ *  stamps used " · " before the time). */
 function stampTime(s: string | null): number {
   if (!s) return 0;
-  const [datePart, timePart] = s.split(" · ");
-  const t = new Date(`${datePart} ${timePart}`).getTime();
+  const t = new Date(s.replace(" · ", ", ")).getTime();
   return Number.isNaN(t) ? 0 : t;
 }
 
 function durationMinutes(a: Attempt): number {
-  if (!a.completedAt) return -1;
+  if (!a.completedAt || !a.startedAt) return -1;
   return Math.round((stampTime(a.completedAt) - stampTime(a.startedAt)) / 60000);
 }
 
@@ -101,13 +103,15 @@ function orDash(node: React.ReactNode): React.ReactNode {
    split the greys and the warm tone between them: In Review is yellow (someone
    still has to look at it), In Progress the lighter #a8a8a8 secondary (nothing
    to look at yet). The Rejected pill keeps the cell's rejection-reason
-   tooltip. */
+   tooltip. Marked Complete is green too — it counts as complete — and its
+   hover names the admin who marked it and when. */
 const STATUS_TONE: Record<AttemptStatus, string> = {
   "In Progress": "secondary",
   Passed: "green",
   Failed: "grey",
   "In Review": "yellow",
   Rejected: "red",
+  "Marked Complete": "green",
 };
 
 /* Plain-text columns otherwise, per the table convention. */
@@ -116,17 +120,17 @@ const COLS: ColMeta[] = [
   { key: "email", label: "Email", className: "att-col-email", width: 220, sortable: false, copyable: true, render: (a) => a.email },
   { key: "phone", label: "Phone Number", className: "att-col-phone", width: 170, sortable: false, copyable: true, render: (a) => a.phone },
   { key: "quizName", label: "Quiz Name", className: "att-col-quiz", width: 230, render: (a) => attemptQuizName(a) },
-  { key: "attemptNumber", label: "Attempt", className: "att-col-attempt", width: 110, render: (a) => `#${a.attemptNumber}` },
+  { key: "attemptNumber", label: "Attempt", className: "att-col-attempt", width: 110, render: (a) => orDash(a.attemptNumber === null ? "" : `#${a.attemptNumber}`) },
   {
     /* `col-status` is what re-enables the pill chrome past the table's
        strip-all-spans rule — see the `.co-status-pill` block in index.css. */
     key: "status", label: "Status", className: "col-status att-col-status", width: 160,
-    tip: (a) => a.rejectionReason,
+    tip: (a) => a.rejectionReason ?? markedCompleteTip(a),
     render: (a) => (
       <span className={`co-status-pill co-status-pill--${STATUS_TONE[a.status]}`}>{a.status}</span>
     ),
   },
-  { key: "startedAt", label: "Started", className: "att-col-date", width: 200, render: (a) => a.startedAt },
+  { key: "startedAt", label: "Started", className: "att-col-date", width: 200, render: (a) => orDash(a.startedAt) },
   { key: "completedAt", label: "Completed", className: "att-col-date", width: 200, render: (a) => orDash(a.completedAt) },
   /* Only a reviewed Quiz's decided attempts have one — every other row dashes
      (see `attemptReviewedOn`), which is most of them on an ordinary Quiz. */
@@ -149,8 +153,8 @@ type Filters = {
   quizzes: string[];
   certifications: string[];
   statuses: AttemptStatus[];
-  /* Behind "More Filters". Attempt is a checklist of the numbers present in the
-     data; the two dates are ranges, null until one is picked. */
+  /* Attempt is a checklist of the numbers present in the data; the two dates
+     are ranges, null until one is picked (All Time stores as null). */
   attemptNumbers: string[];
   startedRange: DateRangeState | null;
   completedRange: DateRangeState | null;
@@ -185,9 +189,13 @@ export function AttemptsPage({
   const store = useAttemptStore();
   const library = useLiveTasks();
   const [droppedExtra, setDroppedExtra] = useState<ReadonlySet<string>>(() => new Set());
+  /* Quizzes an admin marked complete on Manage Completions (shared across
+     tabs), so a mark — or its undoing — shows here without a reload. */
+  const completions = useCompletions();
+  const marked = useMemo(() => markedCompleteAttempts(completions), [completions]);
   const list = useMemo(
-    () => [...(extraAttempts ?? []).filter((a) => !droppedExtra.has(a.id)), ...store.attempts],
-    [extraAttempts, droppedExtra, store.attempts],
+    () => [...(extraAttempts ?? []).filter((a) => !droppedExtra.has(a.id)), ...marked, ...store.attempts],
+    [extraAttempts, droppedExtra, marked, store.attempts],
   );
   const quizName = taskById(taskId)?.name ?? extraAttempts?.[0]?.quizName ?? "";
   /* Additional Attempts only mean something on a FREE Quiz with a LIMITED
@@ -259,7 +267,9 @@ export function AttemptsPage({
      every Certification. A pick with no rows shows the no-matches state. */
   const attemptOptions = useMemo(
     () =>
-      [...new Set(list.map((a) => a.attemptNumber))].sort((a, b) => a - b).map((n) => `#${n}`),
+      [...new Set(list.flatMap((a) => (a.attemptNumber === null ? [] : [a.attemptNumber])))]
+        .sort((a, b) => a - b)
+        .map((n) => `#${n}`),
     [list],
   );
   const certOptions = useCertificationOptions();
@@ -299,10 +309,10 @@ export function AttemptsPage({
       }
       if (filters.attemptNumbers.length && !filters.attemptNumbers.includes(`#${a.attemptNumber}`))
         return false;
-      if (filters.startedRange && !inRange(filters.startedRange, a.startedAt)) return false;
+      if (filters.startedRange && !isAllTimeRange(filters.startedRange) && !inRange(filters.startedRange, a.startedAt)) return false;
       /* A running attempt has no completion, so a Completion Date range
          excludes it rather than treating "no date" as a match. */
-      if (filters.completedRange && !inRange(filters.completedRange, a.completedAt)) return false;
+      if (filters.completedRange && !isAllTimeRange(filters.completedRange) && !inRange(filters.completedRange, a.completedAt)) return false;
       if (q && !(
         a.name.toLowerCase().includes(q) ||
         a.email.toLowerCase().includes(q) ||
@@ -320,9 +330,11 @@ export function AttemptsPage({
         case "email": return a.email.localeCompare(b.email);
         case "phone": return a.phone.localeCompare(b.phone);
         case "quizName": return attemptQuizName(a).localeCompare(attemptQuizName(b));
-        case "attemptNumber": return a.attemptNumber - b.attemptNumber;
+        case "attemptNumber": return (a.attemptNumber ?? 0) - (b.attemptNumber ?? 0);
         case "status": return a.status.localeCompare(b.status);
-        case "startedAt": return stampTime(a.startedAt) - stampTime(b.startedAt);
+        /* A Marked Complete row has no start, so it sorts by when it was
+           marked rather than sinking to one end of the default sort. */
+        case "startedAt": return stampTime(a.startedAt ?? a.completedAt) - stampTime(b.startedAt ?? b.completedAt);
         case "completedAt": return stampTime(a.completedAt) - stampTime(b.completedAt);
         case "reviewedAt": return stampTime(attemptReviewedOn(a)) - stampTime(attemptReviewedOn(b));
         case "duration": return durationMinutes(a) - durationMinutes(b);
@@ -362,16 +374,34 @@ export function AttemptsPage({
     toast("Additional Attempts Granted");
   }
 
-  const moreCount =
-    (filters.attemptNumbers.length > 0 ? 1 : 0) +
-    (filters.startedRange ? 1 : 0) +
-    (filters.completedRange ? 1 : 0);
-
-  const hasFilters =
-    filters.quizzes.length > 0 ||
-    filters.certifications.length > 0 ||
-    filters.statuses.length > 0 ||
-    moreCount > 0;
+  /* The Filter bar's fields: the old pills, then what sat under More Filters.
+     A date field reads an unset (null) range as All Time and stores All Time
+     back as null, so "no range" still matches rows without that stamp. */
+  const set = <K extends keyof Filters>(key: K) => (next: Filters[K]) =>
+    setFilters((f) => ({ ...f, [key]: next }));
+  const dateField = (key: "startedRange" | "completedRange", label: string, tip: string): FilterField => ({
+    key,
+    kind: "date",
+    label,
+    tip,
+    value: filters[key] ?? allTimeDateRange(),
+    onChange: (v) => set(key)(isAllTimeRange(v) ? null : v),
+  });
+  const filterFields: FilterField[] = [
+    { key: "quizzes", label: "Quiz Name", tip: FILTER_TIPS.quizAttempts.quiz, groups: [{ items: quizOptions }], value: filters.quizzes, onChange: set("quizzes") },
+    { key: "certifications", label: "Certification", tip: FILTER_TIPS.quizAttempts.certification, groups: [{ items: certOptions }], value: filters.certifications, onChange: set("certifications") },
+    {
+      key: "statuses",
+      label: "Status",
+      tip: FILTER_TIPS.quizAttempts.status,
+      groups: [{ items: [...ATTEMPT_STATUSES] }],
+      value: filters.statuses,
+      onChange: (v) => set("statuses")(v as AttemptStatus[]),
+    },
+    { key: "attemptNumbers", label: "Attempt", tip: FILTER_TIPS.quizAttempts.attempt, groups: [{ items: attemptOptions }], value: filters.attemptNumbers, onChange: set("attemptNumbers") },
+    dateField("startedRange", "Start Date", FILTER_TIPS.quizAttempts.started),
+    dateField("completedRange", "Completion Date", FILTER_TIPS.quizAttempts.completed),
+  ];
 
   function clearFilters() {
     setFilters({
@@ -417,57 +447,18 @@ export function AttemptsPage({
             <div className="tasks-content">
               <div className="toolbar">
                 {/* The shared page search — same component (and suggested-filter
-                    panel) as Users and Who Paid; its scopes feed the two pills
-                    below, exactly as Company: feeds the Users company pill. */}
+                    panel) as Users and Who Paid; its scopes feed the Quiz Name and
+                    Certification fields, as Company: feeds the Users company field. */}
                 <EntitySearch
                   scopes={scopes}
                   placeholder={t("Search Users by Name, Email, or Phone...")}
                   query={search}
                   onCommit={setSearch}
                 />
+                <FilterButton fields={filterFields} />
               </div>
 
-              <div className="filters">
-                <MultiPill
-                  label={t("Quiz Name")}
-                  all={quizOptions}
-                  value={filters.quizzes}
-                  onApply={(v) => setFilters((f) => ({ ...f, quizzes: v }))}
-                  searchable
-                  searchPlaceholder={t("Search Quizzes...")}
-                  width={300}
-                  tip={FILTER_TIPS.quizAttempts.quiz}
-                />
-                <MultiPill
-                  label="Certification"
-                  all={certOptions}
-                  value={filters.certifications}
-                  onApply={(v) => setFilters((f) => ({ ...f, certifications: v }))}
-                  searchable
-                  searchPlaceholder={t("Search Certifications...")}
-                  width={300}
-                  tip={FILTER_TIPS.quizAttempts.certification}
-                />
-                <MultiPill
-                  label="Status"
-                  all={[...ATTEMPT_STATUSES]}
-                  value={filters.statuses}
-                  onApply={(v) => setFilters((f) => ({ ...f, statuses: v as AttemptStatus[] }))}
-                  width={220}
-                  tip={FILTER_TIPS.quizAttempts.status}
-                />
-                <MoreFiltersPill
-                  attemptOptions={attemptOptions}
-                  value={filters}
-                  count={moreCount}
-                  onApply={(v) => setFilters((f) => ({ ...f, ...v }))}
-                />
-                {hasFilters && (
-                  <button className="filter-clear-link" onClick={clearFilters}>
-                    {t("Clear Filters")}
-                  </button>
-                )}
-              </div>
+              <AppliedFilters fields={filterFields} onClearAll={clearFilters} />
 
               {/* Same split head/body table as the Hands-On review queue: one
                   scroll container, a sticky header table, and the row-end
@@ -590,96 +581,6 @@ export function AttemptsPage({
   );
 }
 
-/* What lives behind "More Filters" — the three that didn't earn a pill of their
-   own. Attempt is a plain checklist; the two dates mount the shared
-   dual-calendar range panel as their submenu (`date` sections, see
-   CascadingMultiSelect), so a range is picked here exactly as it is on the Date
-   Range pill. */
-type MoreFilters = Pick<Filters, "attemptNumbers" | "startedRange" | "completedRange">;
-
-const EMPTY_MORE: MoreFilters = {
-  attemptNumbers: [],
-  startedRange: null,
-  completedRange: null,
-};
-
-function MoreFiltersPill({
-  attemptOptions,
-  value,
-  count,
-  onApply,
-}: {
-  attemptOptions: string[];
-  value: MoreFilters;
-  count: number;
-  onApply: (v: MoreFilters) => void;
-}) {
-  const t = useDsText();
-  return (
-    <Dropdown
-      width={260}
-      trigger={({ open, toggle }) => (
-        <PillTrigger
-          label={t("More Filters")}
-          value={count > 0 ? `${count} Active` : null}
-          open={open}
-          toggle={toggle}
-          onClear={() => onApply(EMPTY_MORE)}
-        />
-      )}
-    >
-      {({ close }) => (
-        <MoreFiltersBody
-          attemptOptions={attemptOptions}
-          value={value}
-          onApply={(v) => {
-            onApply(v);
-            close();
-          }}
-        />
-      )}
-    </Dropdown>
-  );
-}
-
-function MoreFiltersBody({
-  attemptOptions,
-  value,
-  onApply,
-}: {
-  attemptOptions: string[];
-  value: MoreFilters;
-  onApply: (v: MoreFilters) => void;
-}) {
-  const selection = useMemo(
-    () => ({ attemptNumbers: value.attemptNumbers }),
-    [value.attemptNumbers],
-  );
-  const dates = useMemo(
-    () => ({ startedRange: value.startedRange, completedRange: value.completedRange }),
-    [value.startedRange, value.completedRange],
-  );
-
-  return (
-    <CascadingMultiSelect
-      sections={[
-        { key: "attemptNumbers", label: "Attempt", groups: [{ items: attemptOptions }] },
-        { key: "startedRange", label: "Start Date", date: true },
-        { key: "completedRange", label: "Completion Date", date: true },
-      ]}
-      value={selection}
-      dates={dates}
-      onApply={(v, _texts, d) =>
-        onApply({
-          attemptNumbers: v.attemptNumbers ?? [],
-          startedRange: d.startedRange ?? null,
-          completedRange: d.completedRange ?? null,
-        })
-      }
-    />
-  );
-}
-
 /* View Attempt opens the learner-facing attempt page in its own tab — a
    placeholder page until it is specced (Figma list item 86; App.tsx
    `?viewAttempt=`). */
@@ -706,13 +607,25 @@ function AttemptRow({
   menuOpen: boolean;
 }) {
   const t = useDsText();
+  const cells = COLS.map((c) => (
+    <td key={c.key} className={c.className} data-tip={c.tip?.(a)} data-copyable={c.copyable ? "" : undefined}>
+      {c.render(a)}
+    </td>
+  ));
+  /* A Marked Complete row is no attempt — nothing to view or delete, so it
+     has no row actions and doesn't open on click. Undoing the mark is Manage
+     Completions' job. */
+  if (!isTakenAttempt(a)) {
+    return (
+      <tr className="is-static">
+        {cells}
+        <td className="col-actions" />
+      </tr>
+    );
+  }
   return (
     <tr className={menuOpen ? "menu-open" : ""} onClick={onView}>
-      {COLS.map((c) => (
-        <td key={c.key} className={c.className} data-tip={c.tip?.(a)} data-copyable={c.copyable ? "" : undefined}>
-          {c.render(a)}
-        </td>
-      ))}
+      {cells}
       {/* Row-end affordance: a centred kebab at rest, swapped on row hover for
           the two-cell bar of Figma 781:1490 — "View Attempt ↗" then the kebab.
           The bar's kebab is its LAST cell, and `.row-action-bar` is anchored so

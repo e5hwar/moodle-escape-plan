@@ -1,4 +1,5 @@
 import { useDsText } from "../designSystem";
+import { FILTER_TIPS } from "../data/filterTips";
 import { useMemo } from "react";
 import {
   useReviewedQuizNames,
@@ -9,10 +10,9 @@ import {
 } from "../data/proctoring";
 import { SortIcon, RowChevronIcon, PagePrevIcon, PageNextIcon } from "./icons";
 import { ProctoringSearch } from "./ProctoringSearch";
-import { MultiPill } from "./UsersFilters";
-import { FILTER_TIPS } from "../data/filterTips";
+import { AppliedFilters, FilterButton, type FilterField } from "./FilterBar";
 import {
-  DateRangePill,
+  DateRangeButton,
   allTimeDateRange,
   isAllTimeRange,
   dateRangeIncludes,
@@ -166,8 +166,12 @@ export function PendingIdReuploadsPage({
     );
   }
 
-  const hasFilters =
-    examFilter.length > 0 || !isAllTimeRange(submittedRange) || !isAllTimeRange(requestedRange);
+  /* Re-Upload Request Date is the page's main range (the toolbar's date
+     button); Submission Date, the second, is a date field. */
+  const filterFields: FilterField[] = [
+    { key: "quizzes", label: "Quiz", tip: FILTER_TIPS.examReviews.reuploadQuiz, groups: [{ items: examNames }], value: examFilter, onChange: setExamFilter },
+    { key: "submitted", kind: "date", label: "Submission Date", tip: FILTER_TIPS.examReviews.reuploadSubmitted, value: submittedRange, onChange: setSubmittedRange },
+  ];
 
   function clearFilters() {
     setExamFilter([]);
@@ -220,45 +224,12 @@ export function PendingIdReuploadsPage({
                   onCommit={setQuery}
                   secondary
                 />
+                {/* All Time (unset) narrows nothing; Clear filters puts it back. */}
+                <DateRangeButton label={t("Re-Upload Request Date")} value={requestedRange} onChange={setRequestedRange} tip={FILTER_TIPS.examReviews.reuploadRequested} />
+                <FilterButton fields={filterFields} />
               </div>
 
-              {/* Quiz gets a pill of its own, as on Exam Reviews, then one
-                  Exam Reviews date pill per date column, in column order — inline, dashed at
-                  All Time, cleared with the rest; `align="left"` + the pill's
-                  overlay keep the wide panel on screen. */}
-              <div className="filters">
-                <MultiPill
-                  label="Quiz"
-                  all={examNames}
-                  value={examFilter}
-                  onApply={setExamFilter}
-                  searchable
-                  searchPlaceholder={t("Search Quizzes...")}
-                  width={300}
-                  tip={FILTER_TIPS.examReviews.reuploadQuiz}
-                />
-                <DateRangePill
-                  label={t("Re-Upload Request Date")}
-                  value={requestedRange}
-                  onChange={setRequestedRange}
-                  tip={FILTER_TIPS.examReviews.reuploadRequested}
-                  allTimeIsEmpty
-                  align="left"
-                />
-                <DateRangePill
-                  label={t("Submission Date")}
-                  value={submittedRange}
-                  onChange={setSubmittedRange}
-                  tip={FILTER_TIPS.examReviews.reuploadSubmitted}
-                  allTimeIsEmpty
-                  align="left"
-                />
-                {hasFilters && (
-                  <button className="filter-clear-link" onClick={clearFilters}>
-                    {t("Clear Filters")}
-                  </button>
-                )}
-              </div>
+              <AppliedFilters fields={filterFields} onClearAll={clearFilters} />
 
               {/* Six columns don't fit a narrow page, so the table carries a
                   width floor and scrolls horizontally past it rather than

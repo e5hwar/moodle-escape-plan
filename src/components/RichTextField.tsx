@@ -27,6 +27,7 @@ export function RichTextField({
   disabled,
   error,
   maxLength,
+  suggestedLength,
   minRows,
   maxRows,
 }: {
@@ -49,11 +50,22 @@ export function RichTextField({
    *  the characters left at its bottom-right corner, and running past the
    *  limit flags the shell like `error` does — the caller names the limit in
    *  the label row (`LimitError warn={false}`). Never the amber warning
-   *  (1430:1474): rich text has no suggested length. */
+   *  (1430:1474) unless the field passes `suggestedLength`. */
   maxLength?: number;
+  /** Opt-in amber warning tier (1430:1474), counted like `maxLength`: past it
+   *  the shell and that row's counter turn amber; advisory, nothing blocks.
+   *  Rich text has no warning by default — only Certification › Announcement
+   *  Banner Text passes one (NAME_SUGGESTED). Its caller shows the label-row
+   *  warning with `LimitError`. */
+  suggestedLength?: number;
 }) {
-  // Red past the limit only — rich text has no amber warning tier.
-  const flag = error || (maxLength !== undefined && isOver(maxLength, en, es)) ? "has-error" : "";
+  // Red past the limit; amber past an opted-in suggested length.
+  const flag =
+    error || (maxLength !== undefined && isOver(maxLength, en, es))
+      ? "has-error"
+      : suggestedLength !== undefined && isOver(suggestedLength, en, es)
+        ? "has-warning"
+        : "";
   return (
     <div className={`rte-field${disabled ? " is-disabled" : ""}${flag ? ` ${flag}` : ""}`}>
       <div className="rte-lang-row">
@@ -67,7 +79,7 @@ export function RichTextField({
           minRows={minRows}
           maxRows={maxRows}
         />
-        {maxLength !== undefined && <CharCount value={en} max={maxLength} warn={false} />}
+        {maxLength !== undefined && <CharCount value={en} max={maxLength} warn={false} suggested={suggestedLength} />}
       </div>
       <div className="rte-field-divider" />
       <div className="rte-lang-row">
@@ -81,7 +93,7 @@ export function RichTextField({
           minRows={minRows}
           maxRows={maxRows}
         />
-        {maxLength !== undefined && <CharCount value={es} max={maxLength} warn={false} />}
+        {maxLength !== undefined && <CharCount value={es} max={maxLength} warn={false} suggested={suggestedLength} />}
       </div>
       <RteToolbar />
     </div>

@@ -296,9 +296,9 @@ const RECORD_SEEDS: Record<string, RecordSample[]> = {
     { name: "Refrigerant Recovery", meta: "Jan 2024" },
   ],
   Skills: [
-    { name: "Refrigerant Handling", meta: "Proficient" },
-    { name: "Brazing & Soldering", meta: "Expert" },
-    { name: "System Evacuation", meta: "Proficient" },
+    { name: "Refrigerant Handling", meta: "Earned Mar 2024" },
+    { name: "Brazing & Soldering", meta: "Earned Feb 2024" },
+    { name: "System Evacuation", meta: "Earned Jan 2024" },
   ],
   Awards: [
     { name: "EPA 608 Completion", meta: "Earned Jan 2024" },
@@ -336,7 +336,6 @@ const REC_FORMS: Record<string, string[]> = {
 };
 
 const REC_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const REC_LEVELS = ["Novice", "Proficient", "Expert"];
 
 /** Deterministic per category, so an expanded list never reshuffles. */
 function recHash(cat: string): number {
@@ -382,7 +381,6 @@ function recMeta(cat: string, n: number): string {
     case "Certifications":
       return `${month} ${year}`;
     case "Skills":
-      return REC_LEVELS[n % REC_LEVELS.length];
     case "Awards":
       return `Earned ${month} ${year}`;
     default:
@@ -423,17 +421,6 @@ export function categoryRecords(cat: string, count: number): RecordSample[] {
 // Cross-account record conflicts. A learner can hold only one of each of these,
 // so the merge must keep exactly one side's record.
 export const conflictDefs: ConflictDef[] = [
-  {
-    id: "skill",
-    cat: "Skills",
-    kind: "SKILL",
-    title: "Refrigerant Recovery",
-    note: "this skill exists on both accounts at different proficiency. Keep one record.",
-    primDetail: "Proficient",
-    primMeta: "awarded Feb 2024",
-    secDetail: "Expert",
-    secMeta: "awarded Aug 2023",
-  },
   {
     id: "path",
     cat: "Path entries",

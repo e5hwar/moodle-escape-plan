@@ -1,4 +1,5 @@
 import { useDsText, menuGap } from "../designSystem";
+import { FILTER_TIPS } from "../data/filterTips";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
   masteryUsing,
@@ -11,19 +12,13 @@ import {
   type MasterySkill,
 } from "../data/skills";
 import { skillTaskNames, skillCertifications, skillIndustries, useIndustryOptions, matchesIndustry } from "../data/skillGraph";
-import { Dropdown } from "./Dropdown";
-import { FILTER_TIPS } from "../data/filterTips";
 import {
-  PillTrigger,
-  summarize,
-  SectionedMultiSelect,
-  CascadingMultiSelect,
   EditColumnsButton,
   orderedColumns,
   type ColumnDef,
 } from "./Filters";
 import { EntitySearch, type SearchScope } from "./UsersSearch";
-import { MultiPill } from "./UsersFilters";
+import { AppliedFilters, FilterButton, type FilterField } from "./FilterBar";
 import { NewSkillWizard } from "./NewSkillWizard";
 import { PrmModal } from "./PrmModal";
 import { SortIcon, AddIcon, RowEditIcon, RowKebabIcon, MenuArchiveOffIcon, RowDeleteIcon, InfoIcon14, PagePrevIcon, PageNextIcon } from "./icons";
@@ -67,7 +62,6 @@ type ColKey = "type" | "industry" | "linkedSkills" | "linkedMastery" | "tasks" |
 /* What each filter pill does, shown on hover (the shared `title` tooltip)
    started here and is now the app-wide convention; the lines themselves live in
    `data/filterTips.ts` with every other page's. */
-const TIPS = FILTER_TIPS.skills;
 
 /* ─────────────── Records ───────────────
    One plain table, the Tasks shape: a Skill and a Mastery Skill are both
@@ -369,8 +363,18 @@ export function SkillsPage({
     },
   ];
 
-  const filterCount =
-    typeFilter.length + linkedMasteryFilter.length + linkedSkillFilter.length + certFilter.length + taskFilter.length + industryFilter.length + statusFilter.length;
+  /* The Filter bar's fields: Type and the two Linked fields (user's order,
+     2026-10-01), then what sat under More Filters (Industries, Tasks,
+     Certifications, Status). */
+  const filterFields: FilterField[] = [
+    { key: "type", label: "Type", tip: FILTER_TIPS.skills.type, groups: [{ items: [...TYPES] }], value: typeFilter, onChange: setTypeFilter },
+    { key: "linkedSkill", label: "Linked Skill", tip: FILTER_TIPS.skills.linkedSkill, groups: [{ items: skillOptions }], value: linkedSkillFilter, onChange: setLinkedSkillFilter },
+    { key: "linkedMastery", label: "Linked Mastery Skill", tip: FILTER_TIPS.skills.linkedMastery, groups: [{ items: masteryOptions }], value: linkedMasteryFilter, onChange: setLinkedMasteryFilter },
+    { key: "industries", label: "Industries", tip: FILTER_TIPS.skills.industry, groups: [{ items: INDUSTRY_OPTIONS }], value: industryFilter, onChange: setIndustryFilter },
+    { key: "tasks", label: "Tasks", tip: FILTER_TIPS.skills.task, groups: [{ items: taskOptions }], value: taskFilter, onChange: setTaskFilter },
+    { key: "certifications", label: "Linked Certifications", tip: FILTER_TIPS.skills.certification, groups: [{ items: certOptions }], value: certFilter, onChange: setCertFilter },
+    { key: "status", label: "Status", tip: FILTER_TIPS.skills.status, groups: [{ items: [...SKILL_STATUSES] }], value: statusFilter, onChange: setStatusFilter },
+  ];
 
   function clearFilters() {
     setTypeFilter([]);
@@ -523,7 +527,7 @@ export function SkillsPage({
               <div className="toolbar">
                 {/* The shared page search — same component (and suggested-filter
                     panel) as Users and Quiz Attempts; its Certification / Task
-                    scopes feed the two pills below. Commit-on-Enter, so the
+                    scopes feed the Filter bar's fields. Commit-on-Enter, so the
                     table only ever filters on the applied query. */}
                 <EntitySearch
                   scopes={scopes}
@@ -531,48 +535,10 @@ export function SkillsPage({
                   query={query}
                   onCommit={setQuery}
                 />
+                <FilterButton fields={filterFields} />
               </div>
 
-              <div className="filters">
-                {/* Type and the two link pills stay on the row (user's order,
-                    2026-10-01); everything else lives behind More Filters. */}
-                <TypePill value={typeFilter} onApply={setTypeFilter} />
-                <MultiPill
-                  label={t("Linked Skill")}
-                  all={skillOptions}
-                  value={linkedSkillFilter}
-                  onApply={setLinkedSkillFilter}
-                  searchable
-                  searchPlaceholder={t("Search Skills...")}
-                  width={300}
-                  tip={TIPS.linkedSkill}
-                />
-                <MultiPill
-                  label={t("Linked Mastery Skill")}
-                  all={masteryOptions}
-                  value={linkedMasteryFilter}
-                  onApply={setLinkedMasteryFilter}
-                  searchable
-                  searchPlaceholder={t("Search Mastery Skills...")}
-                  width={300}
-                  tip={TIPS.linkedMastery}
-                />
-                <MoreFiltersPill
-                  options={{ industries: INDUSTRY_OPTIONS, tasks: taskOptions, certifications: certOptions }}
-                  value={{ industries: industryFilter, tasks: taskFilter, certifications: certFilter, status: statusFilter }}
-                  onApply={(v) => {
-                    setIndustryFilter(v.industries);
-                    setTaskFilter(v.tasks);
-                    setCertFilter(v.certifications);
-                    setStatusFilter(v.status);
-                  }}
-                />
-                {filterCount > 0 && (
-                  <button className="filter-clear-link" onClick={clearFilters}>
-{t("Clear Filters")}
-</button>
-                )}
-              </div>
+              <AppliedFilters fields={filterFields} onClearAll={clearFilters} />
 
               <div className="co-table-row">
                 <div className="co-table-col">
@@ -1155,75 +1121,5 @@ function ConfirmModal({
     >
       <div className="prm-content skg-modal-content">{children}</div>
     </PrmModal>
-  );
-}
-
-/* ─────────────── Filters ─────────────── */
-
-/* More Filters — the shared cascading menu (as Companies/Tasks use it): each
-   row opens its own checklist with its own Apply. Order is the user's:
-   Industries, Tasks, Certifications, Status. */
-const MORE_KEYS = ["industries", "tasks", "certifications", "status"] as const;
-type MoreFilters = Record<(typeof MORE_KEYS)[number], string[]>;
-const EMPTY_MORE: MoreFilters = { industries: [], tasks: [], certifications: [], status: [] };
-
-function MoreFiltersPill({
-  options, value, onApply,
-}: {
-  options: { industries: string[]; tasks: string[]; certifications: string[] };
-  value: MoreFilters;
-  onApply: (v: MoreFilters) => void;
-}) {
-  const t = useDsText();
-  const count = MORE_KEYS.reduce((n, k) => n + value[k].length, 0);
-  return (
-    <Dropdown
-      width={320}
-      trigger={({ open, toggle }) => (
-        <PillTrigger
-          label={t("More Filters")}
-          value={count > 0 ? `${count} Active` : null}
-          open={open}
-          toggle={toggle}
-          onClear={() => onApply(EMPTY_MORE)}
-        />
-      )}
-    >
-      {({ close }) => (
-        <CascadingMultiSelect
-          sections={[
-            { key: "industries", label: "Industries", groups: [{ items: options.industries }], searchPlaceholder: "Search Industries/Sub-Industries..." },
-            { key: "tasks", label: "Tasks", groups: [{ items: options.tasks }], searchPlaceholder: "Search Tasks..." },
-            { key: "certifications", label: "Linked Certifications", groups: [{ items: options.certifications }], searchPlaceholder: "Search Certifications..." },
-            { key: "status", label: "Status", groups: [{ items: [...SKILL_STATUSES] }] },
-          ]}
-          value={value}
-          onApply={(v) => {
-            onApply(Object.fromEntries(MORE_KEYS.map((k) => [k, v[k] ?? []])) as MoreFilters);
-            close();
-          }}
-        />
-      )}
-    </Dropdown>
-  );
-}
-
-function TypePill({ value, onApply }: { value: string[]; onApply: (v: string[]) => void }) {
-  const summary = summarize(value, [...TYPES]);
-  return (
-    <Dropdown
-      width={220}
-      trigger={({ open, toggle }) => (
-        <PillTrigger label="Type" value={summary} open={open} toggle={toggle} onClear={() => onApply([])} tip={TIPS.type} />
-      )}
-    >
-      {({ close }) => (
-        <SectionedMultiSelect
-          sections={[{ items: [...TYPES] }]}
-          value={value}
-          onApply={(v) => { onApply(v); close(); }}
-        />
-      )}
-    </Dropdown>
   );
 }

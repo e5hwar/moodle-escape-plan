@@ -27,7 +27,12 @@ export type SubscriptionStatus =
    *  not yet added a payment method through the Stripe link. The plan is fully
    *  configured — tier, seats, cycle, price — it simply has not billed yet. */
   | "Pending Payment Setup"
+  /** An invoice is unpaid past its due date (30 days after it went out), for
+   *  up to LOCK_AFTER_DAYS days. The company still has full access. */
   | "Past Due"
+  /** Still unpaid more than LOCK_AFTER_DAYS days past due (day 61 after the
+   *  invoice went out): the Company Dashboard is blocked until it is paid. */
+  | "Locked"
   | "Free Trial"
   | "Trial Expired"
   | "Free Access"
@@ -97,11 +102,23 @@ export type Company = {
   ratePerSeat?: number;
   taxStatus?: TaxStatus;
   companySize?: CompanySize;
+  /** The company's website, as typed (e.g. "acme.com"). Mandatory and unique
+   *  across companies (compared by `normalizeWebsite`). Absent on seed data,
+   *  which derives one from the account email's domain — see
+   *  `getCompanyWebsite`. */
+  website?: string;
   /** Date a scheduled cancellation takes effect, as "Mon D, YYYY" (e.g.
    *  "Aug 27, 2026"). Set when a subscription is cancelled through the UI. The
    *  date is the source of truth for which pill shows: before it the status
    *  reads "Cancels Aug 27, 2026", on or after it just "Cancelled". */
   cancelsOn?: string;
+  /** "YYYY-MM-DD" — the due date of the company's OLDEST unpaid invoice, the
+   *  one that decides Past Due vs Locked. Absent on seed data, which derives it
+   *  from a declared "Past Due" / "Locked" status; stored when the declared
+   *  status moves on (a cancellation) so the unpaid invoice isn't forgotten.
+   *  An unpaid invoice outranks a scheduled cancellation: Locked > Past Due >
+   *  Cancels <date> > Active. */
+  pastDueSince?: string;
   /** "YYYY-MM-DD" — the day a Free Trial ends, stamped by the wizard when the
    *  trial starts (today + Product Config's B2B trial length). The preview
    *  prints the same date, so the two can't disagree. Seed trials derive one. */
@@ -197,6 +214,7 @@ export const SUBSCRIPTION_STATUSES: SubscriptionStatus[] = [
   "Active",
   "Pending Payment Setup",
   "Past Due",
+  "Locked",
   "Free Trial",
   "Trial Expired",
   "Free Access",
@@ -214,6 +232,7 @@ export function isBilledStatus(status: SubscriptionStatus): boolean {
     status === "Active" ||
     status === "Pending Payment Setup" ||
     status === "Past Due" ||
+    status === "Locked" ||
     status === "Cancelled"
   );
 }
@@ -233,10 +252,16 @@ export const NO_ASSIGNEE = "None";
 
 export const PAYMENT_COLLECTIONS: PaymentCollection[] = ["Automatic", "Invoice"];
 
-/* How long an overdue account keeps working before access is cut off. Drives
- * the Past Due pill's hover ("45 days past due. Company loses access on …"),
- * so the two halves of that sentence can never disagree. */
-export const PAST_DUE_GRACE_DAYS = 60;
+/* An invoice is due 30 days after it goes out; Stripe marks it past due after
+ * that. A Past Due company keeps everything for LOCK_AFTER_DAYS more days, then
+ * its dashboard locks — day 61 after the invoice went out. Drives both the
+ * Past Due pill's "Locks <date>" and the Locked status, so they can't disagree. */
+export const LOCK_AFTER_DAYS = 30;
+
+/** True for the two overdue statuses — an unpaid invoice past its due date. */
+export function isOverdueStatus(status: SubscriptionStatus): boolean {
+  return status === "Past Due" || status === "Locked";
+}
 
 /* Columns shown in the Manage Companies table. Only Company and Status are
  * fixed; everything else is toggleable via the Edit Columns button. Fixed
@@ -387,6 +412,8 @@ export const companies: Company[] = [
     email: "hr@comfortfirst.com",
     tier: "Essentials",
     seats: 18,
+    // An unpaid invoice — the overdue states need a row each to show.
+    status: "Past Due",
     industry: ["Residential HVAC"],
     partnership: [],
     address: "2100 Ross Ave, Dallas, Texas, 75201, United States",
@@ -697,6 +724,8 @@ export const companies: Company[] = [
     email: "admin@unitedmechanical.com",
     tier: "Professional",
     seats: 175,
+    // An unpaid invoice — the overdue states need a row each to show.
+    status: "Locked",
     industry: ["Commercial HVAC", "Residential Plumbing"],
     partnership: ["Elite Partner", "NGO Partner"],
     address: "2 S Biscayne Blvd, Miami, Florida, 33131, United States",
@@ -985,7 +1014,7 @@ export type CompanyBilling = {
   createdOn: string;
   monthlyTotal: number;
   regions: { name: string; seats: number }[];
-  /** Date a free trial ends, e.g. "Oct 27, 2026" (drives the yellow
+  /** Date a free trial ends, e.g. "Oct 27, 2026" (drives the purple
    *  "Free Trial Ends …" pill). */
   trialEndsOn: string;
   /** Effective date of a cancellation, e.g. "Aug 27, 2026". */
@@ -996,10 +1025,17 @@ export type CompanyBilling = {
   /** Why the subscription was cancelled — shown on the status pill's hover.
    *  "" when no reason was given. */
   cancellationReason: string;
-  /** How many days the latest invoice is overdue (Past Due accounts). */
+  /** True while a cancellation is scheduled and not yet in effect — even when
+   *  an unpaid invoice outranks it and the status reads Past Due / Locked. */
+  cancelling: boolean;
+  /** How many days the oldest unpaid invoice is past its due date (Past Due
+   *  and Locked accounts; 0 otherwise). */
   daysPastDue: number;
-  /** Date a Past Due account loses access if the invoice stays unpaid. */
-  accessEndsOn: string;
+  /** "YYYY-MM-DD" due date of that invoice, "" when nothing is overdue. */
+  pastDueSince: string;
+  /** The day the dashboard locks (Past Due) or locked (Locked), "" otherwise:
+   *  the first day more than LOCK_AFTER_DAYS past due. */
+  locksOn: string;
 };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -1052,9 +1088,58 @@ export function getCompanyBilling(c: Company): CompanyBilling {
   const accessEnd = c.freeAccessEndDate ? parseIso(c.freeAccessEndDate) : null;
   const freeAccessEnded = declared === "Free Access" && !!accessEnd && accessEnd < today;
 
-  const status: SubscriptionStatus = freeAccessEnded ? "Free Access Ended" : declared;
-
   const billingCycle: BillingCycle = c.billingCycle ?? (h % 3 === 0 ? "Annual" : "Monthly");
+
+  // A cancellation set through the UI carries its own effective date. Seed data
+  // alternates between the two cases, and both sit on a cycle boundary: a
+  // scheduled one on the company's NEXT boundary, an ended one on a past 1st.
+  // Either way the DATE decides which pill shows, so a stored cancelsOn that
+  // has since passed reads "Cancelled".
+  const hx = hash(c.id + "cancel");
+  const cancelsOn =
+    c.cancelsOn ??
+    // `>>>`, not `>>`: hash is unsigned, and a signed shift past 2^31 would
+    // flip the offset's sign.
+    fmtDate(
+      // A seed that declares "Cancelled" without a date is the scheduled case.
+      c.status === "Cancelled" || hx % 2 === 0
+        ? nextCycleBoundary(c, billingCycle)
+        : new Date(today.getFullYear(), today.getMonth() - (1 + ((hx >>> 3) % 13)), 1),
+    );
+  const cancelScheduled = (parseDate(cancelsOn)?.getTime() ?? 0) > today.getTime();
+  const cancelling = declared === "Cancelled" && cancelScheduled;
+
+  // The oldest unpaid invoice decides the status. Its due date is stored once
+  // something has moved the declared status on; seed data derives it from a
+  // declared "Past Due" / "Locked": 1-45 days past due, so about a third of
+  // them have already locked. A declared "Locked" is always past the lock.
+  // Salted — the sequential CO-nnn ids leave `h` too correlated to spread.
+  const seedOverdue = isOverdueStatus(declared);
+  let seedDays = 1 + (hash(c.id + "overdue") % (LOCK_AFTER_DAYS + 15));
+  if (declared === "Locked" && seedDays <= LOCK_AFTER_DAYS) seedDays += LOCK_AFTER_DAYS;
+  const dueDate = c.pastDueSince
+    ? parseIso(c.pastDueSince)
+    : seedOverdue
+    ? addDays(today, -seedDays)
+    : null;
+  const daysPastDue = dueDate ? Math.max(0, Math.round((today.getTime() - dueDate.getTime()) / 86400000)) : 0;
+  // Paying returns the company to whatever it was underneath — Active, or a
+  // cancellation still counting down. An unpaid invoice only outranks those
+  // two; a trial, a grant or an ended cancellation is no longer billing.
+  const underlying: SubscriptionStatus = seedOverdue ? "Active" : declared;
+  const overdue =
+    daysPastDue > 0 && (underlying === "Active" || (underlying === "Cancelled" && cancelScheduled));
+
+  const status: SubscriptionStatus = freeAccessEnded
+    ? "Free Access Ended"
+    : overdue
+    ? daysPastDue > LOCK_AFTER_DAYS
+      ? "Locked"
+      : "Past Due"
+    : underlying;
+  const pastDueSince = overdue && dueDate ? isoDate(dueDate) : "";
+  // The first day more than LOCK_AFTER_DAYS past due (day 61 of the invoice).
+  const locksOn = overdue ? fmtDate(addDays(today, LOCK_AFTER_DAYS + 1 - daysPastDue)) : "";
   const currency: Currency = c.currency ?? (h % 4 === 0 ? "CAD" : "USD");
   // A partner-referred company came in through the sales team; the rest split
   // between signing themselves up and being set up internally. `.length`, not
@@ -1136,33 +1221,9 @@ export function getCompanyBilling(c: Company): CompanyBilling {
     // Within the LIVE B2B trial length (Product Config), so a shorter trial
     // never shows a seed ending further out than a trial can run.
     : fmtDate(addDays(today, 1 + (ht % Math.max(1, getB2BConfig().trialDays))));
-  // A cancellation set through the UI carries its own effective date. Seed data
-  // alternates between the two cases, and both sit on a cycle boundary: a
-  // scheduled one on the company's NEXT boundary, an ended one on a past 1st.
-  // Either way the DATE decides which pill shows, so a stored cancelsOn that
-  // has since passed reads "Cancelled".
-  const hx = hash(c.id + "cancel");
-  const cancelsOn =
-    c.cancelsOn ??
-    // `>>>`, not `>>`: hash is unsigned, and a signed shift past 2^31 would
-    // flip the offset's sign.
-    fmtDate(
-      // A seed that declares "Cancelled" without a date is the scheduled case.
-      c.status === "Cancelled" || hx % 2 === 0
-        ? nextCycleBoundary(c, billingCycle)
-        : new Date(today.getFullYear(), today.getMonth() - (1 + ((hx >>> 3) % 13)), 1),
-    );
-  const cancelScheduled = (parseDate(cancelsOn)?.getTime() ?? 0) > today.getTime();
-
   // Why the subscription ended — set by the Cancel Subscription flow, where it
   // is optional. None picked is none: there is no stand-in reason.
   const cancellationReason = c.cancellationReason ?? "";
-
-  // How overdue the latest invoice is, and the date access is cut off if it
-  // stays unpaid — the grace period runs PAST_DUE_GRACE_DAYS from the due date,
-  // so an account 45 days down has 15 left.
-  const daysPastDue = 1 + (hash(c.id + "overdue") % PAST_DUE_GRACE_DAYS);
-  const accessEndsOn = fmtDate(addDays(today, PAST_DUE_GRACE_DAYS - daysPastDue));
 
   return {
     status,
@@ -1182,8 +1243,10 @@ export function getCompanyBilling(c: Company): CompanyBilling {
     cancelsOn,
     cancelScheduled,
     cancellationReason,
+    cancelling,
     daysPastDue,
-    accessEndsOn,
+    pastDueSince,
+    locksOn,
   };
 }
 
@@ -1200,12 +1263,17 @@ export function getStatusPill(billing: CompanyBilling): { tone: StatusPillTone; 
   switch (billing.status) {
     case "Active":
       return { tone: "green", label: "Active" };
+    // Yellow means overdue and nothing else: the company still has everything,
+    // and the pill says when that stops.
     case "Past Due":
-      return { tone: "red", label: "Past Due" };
+      return { tone: "yellow", label: `Past Due · Locks ${billing.locksOn}` };
+    case "Locked":
+      return { tone: "red", label: "Locked" };
     case "Pending Payment Setup":
       return { tone: "red", label: "Pending Payment Setup" };
+    // Purple, not yellow — yellow is reserved for Past Due.
     case "Free Trial":
-      return { tone: "yellow", label: `Free Trial Ends ${billing.trialEndsOn}` };
+      return { tone: "purple", label: `Free Trial Ends ${billing.trialEndsOn}` };
     case "Trial Expired":
       return { tone: "grey", label: "Trial Ended" };
     case "Free Access":
@@ -1277,7 +1345,9 @@ export function getTotalSeatChange(company: Company): number {
 export function getStatusTip(billing: CompanyBilling): string | null {
   switch (billing.status) {
     case "Past Due":
-      return `${billing.daysPastDue} ${billing.daysPastDue === 1 ? "day" : "days"} past due. Company loses access on ${billing.accessEndsOn}`;
+      return `${billing.daysPastDue} ${billing.daysPastDue === 1 ? "day" : "days"} past due. The dashboard locks on ${billing.locksOn} if the invoice stays unpaid`;
+    case "Locked":
+      return `${billing.daysPastDue} days past due. The dashboard has been locked since ${billing.locksOn} and unlocks when the invoice is paid`;
     // No reason given, no hover.
     case "Cancelled":
       return billing.cancellationReason ? `Reason: ${billing.cancellationReason}` : null;
@@ -1358,7 +1428,7 @@ function daysSince(d: Date): number {
 export function hasSubscriptionHistory(company: Company): boolean {
   if (company.subscribedBefore) return true;
   const status = getCompanyBilling(company).status;
-  return status === "Active" || status === "Past Due" || status === "Cancelled";
+  return status === "Active" || isOverdueStatus(status) || status === "Cancelled";
 }
 
 /* Delete Company is for a mistake caught before anything happened: a company
@@ -1424,6 +1494,43 @@ export function changeAccountHolder(
  * deterministic owner, except for a slice left deliberately unassigned so the
  * blank state is visible in the table (same shape as getCompanyPhone).
  * Both return "" for unassigned; callers render the dash. */
+/* ── Company website ──
+ * Mandatory on Company Details and unique across every company. Uniqueness
+ * compares the bare host + path: protocol, "www.", case and a trailing slash
+ * don't make two websites different ("https://www.Acme.com/" = "acme.com"). */
+export function normalizeWebsite(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/^www\./, "")
+    .replace(/\/+$/, "");
+}
+const WEBSITE_RE = /^(https?:\/\/)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(:\d{1,5})?(\/[^\s]*)?$/i;
+/** A message when a non-empty website isn't a valid address, else null. */
+export function websiteFormatError(raw: string): string | null {
+  const v = raw.trim();
+  if (!v) return null;
+  return WEBSITE_RE.test(v) ? null : "Enter a valid website, like acme.com";
+}
+/** The website on record, or — for seed companies, which predate the field —
+ *  the account email's domain. */
+export function getCompanyWebsite(company: Company): string {
+  if (company.website) return company.website;
+  const domain = company.email.split("@")[1];
+  return domain ? `www.${domain}` : "";
+}
+/** The other company already using this website, if any. */
+export function companyWithWebsite(
+  raw: string,
+  list: Company[],
+  exceptId?: string,
+): Company | undefined {
+  const key = normalizeWebsite(raw);
+  if (!key) return undefined;
+  return list.find((c) => c.id !== exceptId && normalizeWebsite(getCompanyWebsite(c)) === key);
+}
+
 export function getAssignedCsm(company: Company): string {
   if (company.assignedCsm) return company.assignedCsm;
   const h = hash(company.id + "csm");
@@ -1464,8 +1571,8 @@ export function getCompanyPrice(company: Company): string {
  * never invoiced, so its balance is zero. */
 export type OutstandingBalance = {
   currency: Currency;
-  /** An invoice past its due date and still unpaid. Only a Past Due account
-   *  carries one; it is one cycle's recurring charge. */
+  /** An invoice past its due date and still unpaid. Only a Past Due or Locked
+   *  account carries one; it is one cycle's recurring charge. */
   overdue: number;
   /** How overdue that invoice is, for the row's subtext. 0 when none. */
   daysPastDue: number;
@@ -1510,8 +1617,8 @@ export function getOutstandingBalance(company: Company): OutstandingBalance {
 
   // The unpaid invoice is one cycle's recurring total — ratePerSeat is quoted
   // in the cycle's own unit, so rate x seats is that cycle's charge.
-  const overdue = billing.status === "Past Due" ? billing.ratePerSeat * company.seats : 0;
-  const daysPastDue = billing.status === "Past Due" ? billing.daysPastDue : 0;
+  const overdue = isOverdueStatus(billing.status) ? billing.ratePerSeat * company.seats : 0;
+  const daysPastDue = isOverdueStatus(billing.status) ? billing.daysPastDue : 0;
   const pendingSeats = seatsAddedThisCycle(company, billing);
   const pendingSeatCharge = pendingSeats * billing.ratePerSeat;
 
@@ -1560,13 +1667,37 @@ export function companyUserPhone(c: Company, u: CompanyUser): string {
   return `+1 (${212 + (h % 700)}) 555-01${String(h % 100).padStart(2, "0")}`;
 }
 
+/** True once a company's cancellation has taken effect (the plain
+ *  "Cancelled" pill). A scheduled one ("Cancels <date>") still runs, as do
+ *  every other status. Its employees then drop the Company Plan and show their
+ *  own B2C status, or "—" (PRD-656). */
+export function companyPlanEnded(c: Company): boolean {
+  const b = getCompanyBilling(c);
+  return b.status === "Cancelled" && !b.cancelScheduled;
+}
+
+/** A company employee's own B2C plan, shown once the company's plan has
+ *  ended. Most have none (Starter, "—"); a deterministic few pay for a
+ *  personal Stripe Subscription, so the cancelled-company example shows both. */
+function ownPlanAfterCompany(h: number, today: Date): Partial<User> {
+  if (h % 3 !== 0) return { subscriptionStatus: "Starter" };
+  return {
+    subscriptionStatus: "Subscriber",
+    platform: "Stripe",
+    cycle: "Monthly",
+    renewsOn: isoDate(addDays(today, 1 + (h % 30))),
+  };
+}
+
 /** A company employee as a Users-roster user. Every B2B user is on their
- *  company's plan; dates count back from the real today like the hand-authored
- *  roster's. An invite nobody has accepted has no last access. */
+ *  company's plan until its cancellation takes effect; dates count back from
+ *  the real today like the hand-authored roster's. An invite nobody has
+ *  accepted has no last access. */
 function companyUserAsUser(c: Company, u: CompanyUser): User {
   const h = hash(u.id + u.email);
   const today = appToday();
   const daysAgo = (n: number) => isoDate(addDays(today, -n));
+  const plan: Partial<User> = companyPlanEnded(c) ? ownPlanAfterCompany(h, today) : { subscriptionStatus: "Company Plan" };
   const isLead = u.role === "Account Holder" || u.role === "Admin" || u.role === "Manager";
   const seen = /^(\d+)d ago$/.exec(u.lastActive);
   return {
@@ -1580,6 +1711,7 @@ function companyUserAsUser(c: Company, u: CompanyUser): User {
     companyName: c.name,
     role: u.role === "Account Holder" ? "Admin" : u.role,
     subscriptionStatus: "Company Plan",
+    ...plan,
     joinedOn: daysAgo(120 + (h % 700)),
     lastAccess: seen ? daysAgo(Number(seen[1])) : "",
     ...(isLead && seen ? { dashboardLastAccess: daysAgo((h % 20) + 1) } : {}),

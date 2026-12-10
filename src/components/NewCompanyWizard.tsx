@@ -11,11 +11,16 @@ import {
   CSM_OPTIONS,
 
   getAssignedCsm,
+  getCompanyWebsite,
+  companyWithWebsite,
+  websiteFormatError,
+  useLiveCompanies,
 
   getAssignedSalesRep,
   SALES_REP_OPTIONS,
   defaultRate,
   getCompanyBilling,
+  isOverdueStatus,
   hasSubscriptionHistory,
   monthlyRate,
   newPaymentLink,
@@ -127,11 +132,14 @@ export const CURRENT_SALES_REP = "Brendan Arsenault";
 /** `cycle` is the billing cycle the price bills on. A Stripe price is either
  *  monthly or yearly, so the Plan step's picker only offers prices whose
  *  cycle matches the selected Billing Cycle. */
+/** `tier` is the Subscription Tier the price belongs to: each tier is its own
+ *  Stripe product, so the picker only offers the selected tier's prices. */
 type SavedPrice = {
   id: string;
   label?: string;
   rates: Record<string, number>;
   cycle: BillingCycle;
+  tier: PaidTier;
 };
 
 function r2(usd: number, cad: number): Record<string, number> {
@@ -140,27 +148,27 @@ function r2(usd: number, cad: number): Record<string, number> {
 
 function buildDefaultSavedPrices(): SavedPrice[] {
   return [
-    { id: "ess-mo",       label: "Essentials — Monthly (default)",          rates: r2(defaultRate("Essentials", "Monthly", "USD"), defaultRate("Essentials", "Monthly", "CAD")), cycle: "Monthly" },
-    { id: "ess-an",       label: "Essentials — Annual (default)",            rates: r2(defaultRate("Essentials", "Annual",  "USD"), defaultRate("Essentials", "Annual",  "CAD")), cycle: "Annual" },
-    { id: "gro-mo",       label: "Growth — Monthly (default)",               rates: r2(defaultRate("Growth",     "Monthly", "USD"), defaultRate("Growth",     "Monthly", "CAD")), cycle: "Monthly" },
-    { id: "gro-an",       label: "Growth — Annual (default)",                rates: r2(defaultRate("Growth",     "Annual",  "USD"), defaultRate("Growth",     "Annual",  "CAD")), cycle: "Annual" },
-    { id: "pro-mo",       label: "Professional — Monthly (default)",                  rates: r2(defaultRate("Professional",        "Monthly", "USD"), defaultRate("Professional",        "Monthly", "CAD")), cycle: "Monthly" },
-    { id: "pro-an",       label: "Professional — Annual (default)",                   rates: r2(defaultRate("Professional",        "Annual",  "USD"), defaultRate("Professional",        "Annual",  "CAD")), cycle: "Annual" },
+    { id: "ess-mo",       label: "Essentials — Monthly (default)",          rates: r2(defaultRate("Essentials", "Monthly", "USD"), defaultRate("Essentials", "Monthly", "CAD")), tier: "Essentials", cycle: "Monthly" },
+    { id: "ess-an",       label: "Essentials — Annual (default)",            rates: r2(defaultRate("Essentials", "Annual",  "USD"), defaultRate("Essentials", "Annual",  "CAD")), tier: "Essentials", cycle: "Annual" },
+    { id: "gro-mo",       label: "Growth — Monthly (default)",               rates: r2(defaultRate("Growth",     "Monthly", "USD"), defaultRate("Growth",     "Monthly", "CAD")), tier: "Growth", cycle: "Monthly" },
+    { id: "gro-an",       label: "Growth — Annual (default)",                rates: r2(defaultRate("Growth",     "Annual",  "USD"), defaultRate("Growth",     "Annual",  "CAD")), tier: "Growth", cycle: "Annual" },
+    { id: "pro-mo",       label: "Professional — Monthly (default)",                  rates: r2(defaultRate("Professional",        "Monthly", "USD"), defaultRate("Professional",        "Monthly", "CAD")), tier: "Professional", cycle: "Monthly" },
+    { id: "pro-an",       label: "Professional — Annual (default)",                   rates: r2(defaultRate("Professional",        "Annual",  "USD"), defaultRate("Professional",        "Annual",  "CAD")), tier: "Professional", cycle: "Annual" },
     // Custom / partner prices. Annual ones are yearly amounts, like the
     // defaults above — a discount off ten months, not off a monthly rate.
-    { id: "part-ess-mo",  label: "Essentials — Monthly (Preferred Partner)", rates: r2(27,  36), cycle: "Monthly" },
-    { id: "part-ess-an",  label: "Essentials — Annual (Preferred Partner)",  rates: r2(270, 360), cycle: "Annual" },
-    { id: "part-gro-mo",  label: "Growth — Monthly (Preferred Partner)",     rates: r2(36,  48), cycle: "Monthly" },
-    { id: "part-gro-an",  label: "Growth — Annual (Preferred Partner)",      rates: r2(360, 480), cycle: "Annual" },
-    { id: "ngo-ess-mo",   label: "Essentials — Monthly (NGO Rate)",          rates: r2(22,  29), cycle: "Monthly" },
-    { id: "ngo-gro-mo",   label: "Growth — Monthly (NGO Rate)",              rates: r2(30,  40), cycle: "Monthly" },
-    { id: "elite-pro-mo", label: "Professional — Monthly (Elite Partner)",  rates: r2(45,  60), cycle: "Monthly" },
-    { id: "elite-pro-an", label: "Professional — Annual (Elite Partner)",   rates: r2(450, 600), cycle: "Annual" },
+    { id: "part-ess-mo",  label: "Essentials — Monthly (Preferred Partner)", rates: r2(27,  36), tier: "Essentials", cycle: "Monthly" },
+    { id: "part-ess-an",  label: "Essentials — Annual (Preferred Partner)",  rates: r2(270, 360), tier: "Essentials", cycle: "Annual" },
+    { id: "part-gro-mo",  label: "Growth — Monthly (Preferred Partner)",     rates: r2(36,  48), tier: "Growth", cycle: "Monthly" },
+    { id: "part-gro-an",  label: "Growth — Annual (Preferred Partner)",      rates: r2(360, 480), tier: "Growth", cycle: "Annual" },
+    { id: "ngo-ess-mo",   label: "Essentials — Monthly (NGO Rate)",          rates: r2(22,  29), tier: "Essentials", cycle: "Monthly" },
+    { id: "ngo-gro-mo",   label: "Growth — Monthly (NGO Rate)",              rates: r2(30,  40), tier: "Growth", cycle: "Monthly" },
+    { id: "elite-pro-mo", label: "Professional — Monthly (Elite Partner)",  rates: r2(45,  60), tier: "Professional", cycle: "Monthly" },
+    { id: "elite-pro-an", label: "Professional — Annual (Elite Partner)",   rates: r2(450, 600), tier: "Professional", cycle: "Annual" },
     // A Stripe price carries no nickname unless someone typed one, so a real
     // list has unnamed rows in it. They read as the amount alone.
-    { id: "px-1J4nQ2",                                                       rates: r2(34,  45), cycle: "Monthly" },
-    { id: "px-8KdW7f",                                                       rates: r2(380, 505), cycle: "Annual" },
-    { id: "px-3RmT9c",                                                       rates: r2(58,  77), cycle: "Monthly" },
+    { id: "px-1J4nQ2",                                                       rates: r2(34,  45), tier: "Growth", cycle: "Monthly" },
+    { id: "px-8KdW7f",                                                       rates: r2(380, 505), tier: "Professional", cycle: "Annual" },
+    { id: "px-3RmT9c",                                                       rates: r2(58,  77), tier: "Professional", cycle: "Monthly" },
   ];
 }
 
@@ -242,7 +250,7 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
   const complimentaryLocked =
     isEdit && !!editBilling &&
     (editBilling.status === "Active" ||
-      editBilling.status === "Past Due" ||
+      isOverdueStatus(editBilling.status) ||
       // Unreachable from the list (a scheduled cancellation drops Manage
       // Subscription from the row menu), kept so the rule stands on its own.
       (editBilling.status === "Cancelled" && editBilling.cancelScheduled));
@@ -252,7 +260,7 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
   // the new-company "what happens on save" summary.
   const currentSub: CurrentSub | null =
     isEdit && editCompany && editBilling &&
-    (editBilling.status === "Active" || editBilling.status === "Past Due") &&
+    (editBilling.status === "Active" || isOverdueStatus(editBilling.status)) &&
     !!editCompany.tier && TIERS.includes(editCompany.tier)
       ? {
           tier: editCompany.tier as PaidTier,
@@ -269,6 +277,10 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
   const [name, setName] = useState(editCompany?.name ?? "");
   const [taxStatus, setTaxStatus] = useState<TaxStatus>(editCompany?.taxStatus ?? "Taxable");
   const [companySize, setCompanySize] = useState<CompanySize | undefined>(editCompany?.companySize);
+  // Mandatory and unique across companies (B2B sign-up parity). Editing opens
+  // on the website the table shows — a seed's is derived from its email domain.
+  const [website, setWebsite] = useState(editCompany ? getCompanyWebsite(editCompany) : "");
+  const liveCompanies = useLiveCompanies();
   /* Editing shows the owners the Companies table shows, which for a record
      created before these fields existed is the derived one — reading the
      record raw made the form say "Unassigned" for an account the table
@@ -372,6 +384,7 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
   const detailsStateKey = draftKey({
     name: name.trim(),
     companySize,
+    website: website.trim(),
     taxStatus,
     assignedCsm,
     assignedSalesRep,
@@ -462,10 +475,15 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
   /* `field` names the gap in the Create button's missing-fields tip
      ("field — step"), the Tasks / Certifications wizards' list. */
   type StepCheck = { valid: boolean; message: string; field?: string };
+  // The company (other than the one being edited) already on this website.
+  const websiteTakenBy = companyWithWebsite(website, liveCompanies, editCompany?.id);
   const step0Checks: StepCheck[] = subscriptionOnly ? [] : [
     { valid: name.trim().length > 0, message: "Add a company name to continue.", field: "Company Name" },
     // Soft limit: typing past it is allowed, saving isn't.
     { valid: !isOver(NAME_MAX, name), message: `Shorten the company name to ${NAME_MAX} characters to continue.`, field: `Company Name (over ${NAME_MAX} characters)` },
+    { valid: website.trim().length > 0, message: "Add the company's website to continue.", field: "Website" },
+    { valid: !websiteFormatError(website), message: "Enter a valid website to continue.", field: "Website (format)" },
+    { valid: !websiteTakenBy, message: "Use a website no other company has to continue.", field: "Website (already used)" },
     { valid: !zipRequired(country) || addrPin.trim().length > 0, message: "Add a Zipcode to continue.", field: "Zipcode" },
     { valid: !zipFormatError(addrPin, country), message: `${zipFormatError(addrPin, country)} to continue.`, field: "Zipcode (format)" },
     // Only when this step IS the save — in the full wizard it is a way-point,
@@ -482,7 +500,7 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
   // A per-seat rate that isn't a saved Stripe price can't be used to create a
   // subscription — the admin must save it as a new price first.
   const priceValid = !isSubscription || savedPrices.some(
-    (p) => p.cycle === billingCycle && (p.rates[currency] ?? 0) === effectiveRate,
+    (p) => p.tier === tier && p.cycle === billingCycle && (p.rates[currency] ?? 0) === effectiveRate,
   );
   // A subscription must have at least one paid seat before it can be saved.
   const seatsValid = !isSubscription || seatCount > 0;
@@ -668,6 +686,13 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
   // step was moved past (Address per Figma 1389:1624 — its Zipcode is the one
   // mandatory part).
   const nameMissing = !name.trim() && (movedPast(0) || touched.has("name") || attemptedCreate);
+  const websiteFlagged = movedPast(0) || touched.has("website") || attemptedCreate;
+  const websiteMissing = !website.trim() && websiteFlagged;
+  // Format, then uniqueness — shown once the field was left, then live.
+  const websiteError = !websiteFlagged
+    ? null
+    : websiteFormatError(website) ??
+      (websiteTakenBy ? `Already used by ${websiteTakenBy.name}` : null);
   const zipMissing =
     zipRequired(country) && !addrPin.trim() && (movedPast(0) || touched.has("zip") || attemptedCreate);
   // A Zipcode that doesn't fit the selected Country's format — shown once the
@@ -686,6 +711,7 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
       ...editCompany,
       name: name.trim(),
       companySize,
+      website: website.trim(),
       taxStatus,
       assignedCsm: assignedCsm || undefined,
       assignedSalesRep: assignedSalesRep || undefined,
@@ -738,7 +764,7 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
               ? "Active"
               // A plan change doesn't settle an overdue invoice or stand in for
               // the missing payment method.
-              : editBilling.status === "Past Due" || editBilling.status === "Pending Payment Setup"
+              : isOverdueStatus(editBilling.status) || editBilling.status === "Pending Payment Setup"
               ? editBilling.status
               : "Active",
             ...(convertingToAuto ? newPaymentLink() : {}),
@@ -782,6 +808,7 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
       industry: industries,
       partnership: partnerships,
       companySize,
+      website: website.trim(),
       taxStatus,
       assignedCsm: assignedCsm || undefined,
       assignedSalesRep: assignedSalesRep || undefined,
@@ -981,6 +1008,8 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
                 <Step1Details
                   name={name} setName={setName}
                   companySize={companySize} setCompanySize={setCompanySize}
+                  website={website} setWebsite={setWebsite}
+                  websiteMissing={websiteMissing} websiteError={websiteError}
                   taxStatus={taxStatus} setTaxStatus={setTaxStatus}
                   assignedCsm={assignedCsm} setAssignedCsm={setAssignedCsm}
                   assignedSalesRep={assignedSalesRep} setAssignedSalesRep={setAssignedSalesRep}
@@ -1127,17 +1156,20 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
 
       {showNewPriceModal && (
         <CreatePriceModal
+          initialTier={tier}
           initialCycle={billingCycle}
           selectedCurrency={currency}
           onClose={() => setShowNewPriceModal(false)}
           onCreate={(p) => {
             setSavedPrices((prev) => [...prev, p]);
             const nextPrice = p.rates[currency] ? String(p.rates[currency]) : "";
-            // A price saved on the other cycle moves the field to that cycle,
-            // since the picker only offers prices on the selected one. The
-            // cycle change would otherwise reset the field to the tier default.
-            if (p.cycle !== billingCycle) {
+            // A price saved on another tier or cycle moves the field to that
+            // tier and cycle, since the picker only offers prices on the
+            // selected ones. The switch would otherwise reset the field to the
+            // tier default.
+            if (p.tier !== tier || p.cycle !== billingCycle) {
               pendingPriceRef.current = nextPrice;
+              setTier(p.tier);
               setBillingCycle(p.cycle);
             }
             setPriceStr(nextPrice);
@@ -1943,6 +1975,9 @@ function Step1Details({
   touch,
   name, setName,
   companySize, setCompanySize,
+  website, setWebsite,
+  websiteMissing = false,
+  websiteError = null,
   taxStatus, setTaxStatus,
   assignedCsm, setAssignedCsm,
   assignedSalesRep, setAssignedSalesRep,
@@ -1966,6 +2001,11 @@ function Step1Details({
   touch: (key: string) => void;
   name: string; setName: (v: string) => void;
   companySize: CompanySize | undefined; setCompanySize: (v: CompanySize | undefined) => void;
+  website: string; setWebsite: (v: string) => void;
+  /** Details was left with the Website empty. */
+  websiteMissing?: boolean;
+  /** Not a valid address, or another company already uses it. */
+  websiteError?: string | null;
   taxStatus: TaxStatus; setTaxStatus: (v: TaxStatus) => void;
   assignedCsm: string; setAssignedCsm: (v: string) => void;
   assignedSalesRep: string; setAssignedSalesRep: (v: string) => void;
@@ -2048,6 +2088,25 @@ function Step1Details({
             </button>
           ))}
         </div>
+      </div>
+
+      <div className="form-group" onBlur={leave(() => touch("website"))}>
+        <label className="form-label">
+          {t("Website")}<span className="req">*</span>
+          {websiteMissing && <span className="form-label-error">{t("Website cannot be left empty")}</span>}
+          {!websiteMissing && websiteError && <span className="form-label-error">{t(websiteError)}</span>}
+        </label>
+        <input
+          type="url"
+          inputMode="url"
+          autoComplete="url"
+          spellCheck={false}
+          className={`form-input${websiteMissing || websiteError ? " has-error" : ""}`}
+          aria-invalid={websiteMissing || !!websiteError || undefined}
+          placeholder={t("www.company.com")}
+          value={website}
+          onChange={(e) => setWebsite(e.target.value)}
+        />
       </div>
 
       <div className="form-group" onBlur={leave(() => touch("zip"))}>
@@ -2608,13 +2667,13 @@ function PerSeatPriceField({
   const entered = parseFloat(priceStr);
   const hasEntered = !isNaN(entered) && entered > 0;
 
-  /* Saved prices on the selected Billing Cycle and available in the chosen
-     currency — a Monthly subscription never offers an Annual price, and vice
-     versa. The menu's search matches the row's text: the amount and the
+  /* Saved prices on the selected Subscription Tier and Billing Cycle, and
+     available in the chosen currency — a Growth subscription never offers an
+     Essentials price, and a Monthly one never offers an Annual price. The menu's search matches the row's text: the amount and the
      price's name, since the row shows both. */
   const cyclePrices = useMemo(
-    () => savedPrices.filter((p) => p.cycle === billingCycle),
-    [savedPrices, billingCycle],
+    () => savedPrices.filter((p) => p.tier === tier && p.cycle === billingCycle),
+    [savedPrices, tier, billingCycle],
   );
   /* One option string per row — the rate, plus the price's name when it has
      one. Picking a price only sets its rate, so two saved prices that read the
@@ -2691,7 +2750,7 @@ function PerSeatPriceField({
             optionDetail={(o) => priceByOption.get(o)?.label ?? null}
             maxVisibleOptions={4}
             panelClass="ss-menu--prices"
-            emptyText={`No saved ${billingCycle === "Annual" ? "annual" : "monthly"} prices in this currency.`}
+            emptyText={`No saved ${tier} ${billingCycle === "Annual" ? "annual" : "monthly"} prices in this currency.`}
             onOpenChange={setPriceOpen}
             footer={(close) => (
               <button
@@ -2815,6 +2874,7 @@ function CompanyReviewCards({
   const details: ConfirmField[] = [
     ["Company Name", company.name],
     ["Company Size", company.companySize],
+    ["Website", company.website],
     ["Address", company.address, true],
     ["Tax Behaviour", company.taxStatus],
     ["Trade", company.industry.join(", ")],
@@ -2966,11 +3026,13 @@ function PaymentLinkScreen({
 /* ─────────────── Create Price modal ─────────────── */
 
 function CreatePriceModal({
+  initialTier,
   initialCycle,
   selectedCurrency,
   onClose,
   onCreate,
 }: {
+  initialTier: PaidTier;
   initialCycle: BillingCycle;
   /** The currency the Plan step has selected for the company. */
   selectedCurrency: Currency;
@@ -2979,6 +3041,7 @@ function CreatePriceModal({
 }) {
   const t = useDsText();
   const [label, setLabel] = useState("");
+  const [tier, setTier] = useState<PaidTier>(initialTier);
   const [cycle, setCycle] = useState<BillingCycle>(initialCycle);
   /* The currencies a price can be set in: USD, CAD and — when the company's
      selected currency is anything else — that one too (the list comes from
@@ -3020,7 +3083,7 @@ function CreatePriceModal({
       const n = parseFloat(r.amount);
       if (n > 0) rates[r.code] = n;
     });
-    onCreate({ id: `custom-${Date.now()}`, label: label.trim(), rates, cycle });
+    onCreate({ id: `custom-${Date.now()}`, label: label.trim(), rates, cycle, tier });
   }
 
   // The shared modal shell (Figma 483:588 / 667:884) owns the card, the title +
@@ -3055,7 +3118,23 @@ function CreatePriceModal({
         </p>
       </div>
 
-      {/* The same segmented control the Plan step uses for Billing Cycle. */}
+      {/* The same segmented controls the Plan step uses for Tier and Cycle. */}
+      <div className="form-group" style={{ marginBottom: 0 }}>
+        <label className="form-label">{t("Subscription Tier")}</label>
+        <div className="seg-control">
+          {(TIERS as PaidTier[]).map((x) => (
+            <button
+              key={x}
+              type="button"
+              className={`seg-btn ${tier === x ? "active accent" : ""}`}
+              onClick={() => setTier(x)}
+            >
+              {x}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="form-group" style={{ marginBottom: 0 }}>
         <label className="form-label">{t("Billing Cycle")}</label>
         <div className="seg-control">

@@ -1,4 +1,5 @@
 import { useDsText } from "../designSystem";
+import { FILTER_TIPS } from "../data/filterTips";
 import { useEffect, useMemo, useState } from "react";
 import { useListState, useResetPageOnChange } from "../hooks/useListState";
 import {
@@ -20,9 +21,7 @@ import { LimitedInput } from "./LimitedInput";
 import { NAME_MAX, isOver } from "../data/fieldLimits";
 import { SearchIcon, SortIcon, RowChevronIcon, PagePrevIcon, PageNextIcon } from "./icons";
 import { SearchTrailing } from "./SearchPanelParts";
-import { Dropdown } from "./Dropdown";
-import { PillTrigger, SectionedMultiSelect, summarize } from "./Filters";
-import { FILTER_TIPS } from "../data/filterTips";
+import { AppliedFilters, FilterButton, type FilterField } from "./FilterBar";
 import { TableCols } from "./TableCols";
 import { useToast } from "./useToast";
 import { TableEmpty } from "./TableEmpty";
@@ -115,6 +114,10 @@ export function NameChangeRequestsPage({ onBack }: { onBack?: () => void }) {
   );
   const reviewing = list.find((x) => x.r.id === reviewingId) ?? null;
   const setReviewing = (row: Row | null) => setReviewingId(row?.r.id ?? null);
+
+  const filterFields: FilterField[] = [
+    { key: "status", label: "Status", tip: FILTER_TIPS.nameChanges.status, groups: [{ items: STATUS_OPTIONS }], value: statusFilter, onChange: setStatusFilter },
+  ];
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -211,47 +214,25 @@ export function NameChangeRequestsPage({ onBack }: { onBack?: () => void }) {
 
           <div className="tasks-row">
             <div className="tasks-content">
-              <div className="search-wrap">
-                <span className="search-icon">
-                  <SearchIcon />
-                </span>
-                <input
-                  className="search-input"
-                  placeholder={t("Search by Name, Email, or Phone...")}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-                <SearchTrailing active={!!query} onClear={() => setQuery("")} />
+              <div className="toolbar">
+                <div className="search-wrap">
+                  <span className="search-icon">
+                    <SearchIcon />
+                  </span>
+                  <input
+                    className="search-input"
+                    placeholder={t("Search by Name, Email, or Phone...")}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                  <SearchTrailing active={!!query} onClear={() => setQuery("")} />
+                </div>
+                <FilterButton fields={filterFields} />
               </div>
 
-              {/* The shared filter pill — an open request is either waiting on a
-                  reviewer or on the user's ID proof. */}
-              <div className="filters">
-                <Dropdown
-                  width={220}
-                  trigger={({ open, toggle }) => (
-                    <PillTrigger
-                      label="Status"
-                      tip={FILTER_TIPS.nameChanges.status}
-                      value={summarize(statusFilter, STATUS_OPTIONS)}
-                      open={open}
-                      toggle={toggle}
-                      onClear={() => setStatusFilter([])}
-                    />
-                  )}
-                >
-                  {({ close }) => (
-                    <SectionedMultiSelect
-                      sections={[{ items: STATUS_OPTIONS }]}
-                      value={statusFilter}
-                      onApply={(v) => {
-                        setStatusFilter(v);
-                        close();
-                      }}
-                    />
-                  )}
-                </Dropdown>
-              </div>
+              {/* An open request is either waiting on a reviewer or on the
+                  user's ID proof. Defaults to Pending Review. */}
+              <AppliedFilters fields={filterFields} onClearAll={() => setStatusFilter([])} />
 
               <div
                 className="table-xscroll"
@@ -556,24 +537,10 @@ function ReviewModal({
                 value={requestedName}
                 onChange={(e) => setRequestedName(e.target.value)}
               />
-              {/* What the ID on file says, with the adopt link inside the
-                  sentence — the same line the Exam Reviews name-mismatch card
-                  puts under its field (Figma 1014:1447). Use This only fills
-                  the field; the change still waits for Approve. */}
-              {idRecord && hasIdDocument(idRecord) ? (
-                <p className="prc-mismatch-detected form-help">
-                  <span>ID reads {idRecord.docName} ·</span>
-                  <button
-                    type="button"
-                    className="prc-mismatch-use"
-                    onClick={() => setRequestedName(idRecord.docName)}
-                  >
-                    {t("Use This")}
-                  </button>
-                </p>
-              ) : (
-                <p className="form-help">Edit if the ID spelling differs from the request before approving.</p>
-              )}
+              {/* No "ID reads <name> · Use This" line: the name read off the
+                  ID was an AI element, cut for launch (PRD-657). The reviewer
+                  compares against the ID card on the left. */}
+              <p className="form-help">Edit if the ID spelling differs from the request before approving.</p>
             </div>
           </div>
         </div>

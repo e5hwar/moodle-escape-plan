@@ -162,14 +162,28 @@ export function defaultCertFields(): CertField[] {
   ];
 }
 
+/** PRD-637: the Card is No Card, Standard or EPA. Every Card is the same fixed
+ *  Rive design, which fills in text but can't swap layouts; EPA only fills in
+ *  three more values, and an empty value hides its label. */
+export type CardKind = "None" | "Standard" | "EPA";
+
+export const CARD_LABEL: Record<CardKind, string> = {
+  None: "No Card",
+  Standard: "Standard",
+  EPA: "EPA",
+};
+
 export type Award = {
   id: string;
   /** The Certification that triggers this Award. One Award per Certification. */
   certificationId: string;
   meritTier: MeritTier;
-  /** Shows the fixed SkillCat Default Card Design. A new Award starts without. */
-  hasCard: boolean;
-  /** Template backing the Certificate appearance. Optional. */
+  /** The Card: one fixed design, either Standard or EPA (EPA adds the award
+   *  number, the EPA registration date and the EPA footer), or none. A new
+   *  Award starts without. */
+  card: CardKind;
+  /** Template backing the Certificate appearance. Optional, and only with a
+   *  Card: a Certificate needs one. */
   certificateTemplateId?: string;
   status: AwardStatus;
   createdBy: string;
@@ -248,7 +262,7 @@ const A = (
   id,
   certificationId,
   meritTier,
-  hasCard: true,
+  card: "Standard",
   certificateTemplateId,
   status: "Active",
   createdBy: "SkillCat",
@@ -259,12 +273,12 @@ const A = (
 });
 
 export const awards: Award[] = [
-  A("AW-101", "C-0421", "Platinum", "DT-02", 4821, "Jan 16, 2026", "Apr 26, 2026"), // EPA 608 Universal
+  A("AW-101", "C-0421", "Platinum", "DT-02", 4821, "Jan 16, 2026", "Apr 26, 2026", { card: "EPA" }), // EPA 608 Universal
   A("AW-102", "C-0410", "Gold", "DT-05", 2210, "Feb 14, 2024", "Apr 14, 2026"),      // NATE Ready-to-Work
   A("AW-103", "C-0341", "Gold", "DT-04", 6904, "Sep 04, 2023", "Apr 02, 2026"),      // OSHA 10
-  A("AW-104", "C-0420", "Silver", undefined, 1530, "Jan 16, 2026", "Apr 26, 2026"),  // EPA 608 Type I
-  A("AW-105", "C-0419", "Silver", undefined, 1422, "Jan 16, 2026", "Apr 26, 2026"),  // EPA 608 Type II
-  A("AW-106", "C-0418", "Silver", undefined, 998, "Jan 16, 2026", "Apr 26, 2026"),   // EPA 608 Type III
+  A("AW-104", "C-0420", "Silver", undefined, 1530, "Jan 16, 2026", "Apr 26, 2026", { card: "EPA" }),  // EPA 608 Type I
+  A("AW-105", "C-0419", "Silver", undefined, 1422, "Jan 16, 2026", "Apr 26, 2026", { card: "EPA" }),  // EPA 608 Type II
+  A("AW-106", "C-0418", "Silver", undefined, 998, "Jan 16, 2026", "Apr 26, 2026", { card: "EPA" }),   // EPA 608 Type III
   A("AW-107", "C-0398", "Gold", "DT-04", 1187, "Jan 10, 2024", "Mar 30, 2026"),      // HVAC JobReady
   A("AW-108", "C-0376", "Bronze", undefined, 742, "Nov 16, 2023", "Feb 22, 2026"),   // Brazing Fundamentals
   A("AW-109", "C-0322", "Gold", "DT-04", 533, "Jul 22, 2023", "Dec 04, 2025"),       // Plumbing Apprentice Year 1
@@ -319,12 +333,10 @@ export function templateUsageCount(
 
 /** Short summary of an Award's appearances, e.g. "Card + Certificate". */
 export function appearanceSummary(award: Award): string {
-  const hasCard = award.hasCard;
+  const card = award.card === "EPA" ? "EPA Card" : "Card";
   const hasCert = !!award.certificateTemplateId;
-  if (hasCard && hasCert) return "Card + Certificate";
-  if (hasCard) return "Card only";
-  if (hasCert) return "Certificate only";
-  return "No appearance";
+  if (award.card === "None") return "No Card";
+  return hasCert ? `${card} + Certificate` : `${card} only`;
 }
 
 /* Award ids are never re-issued, even after a delete — the same rule as

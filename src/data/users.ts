@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { getLiveCompanies, subscribeLiveCompanies, companyEmployeesAsUsers, findCompanyUserProfile } from "./companies";
+import { getLiveCompanies, subscribeLiveCompanies, companyEmployeesAsUsers, findCompanyUserProfile, companyPlanEnded } from "./companies";
 import { activeScholarshipOf, scholarshipStore, type Scholarship } from "./scholarships";
 import { isoAddMonths, sharedStore, todayIso } from "./sharedStore";
 import { closeRequestsOf } from "./nameChangeRequests";
@@ -391,12 +391,17 @@ function compute() {
   const seedEmails = new Set([...users, ...demoUsers].map((u) => u.email).filter(Boolean));
   const employees = companyEmployeesAsUsers(companies).filter((u) => !seedEmails.has(u.email));
   const seed = new Set<User>(users);
+  // A hand-authored employee whose company's cancellation has taken effect
+  // drops the Company Plan too (PRD-656); none of them pay for a plan of
+  // their own, so they read Starter ("—").
+  const ended = new Set(companies.filter(companyPlanEnded).map((c) => c.name));
   const all = [...users, ...demoUsers, ...pooledUsers, ...employees].map((u) => {
     // Seed objects take the patch in place as well, for the pages that hold
     // the seed array — a renamed learner reads renamed on Quiz Attempts too.
     if (seed.has(u)) applyPatch(u as unknown as Record<string, unknown>, st.patches[u.id]);
     const next = { ...u } as unknown as Record<string, unknown>;
     applyPatch(next, st.patches[u.id]);
+    if (next.subscriptionStatus === "Company Plan" && ended.has(u.companyName ?? "")) next.subscriptionStatus = "Starter";
     return withScholarship(next as unknown as User, sch);
   });
   cache = { key, all, list: all.filter((u) => !st.removed[u.id]) };

@@ -1,4 +1,5 @@
 import { useDsText } from "../designSystem";
+import { FILTER_TIPS } from "../data/filterTips";
 import { useMemo, useState } from "react";
 import { renameUser } from "../data/users";
 import {
@@ -13,12 +14,10 @@ import {
   type Submission,
 } from "../data/proctoring";
 import { ProctoringConsole } from "./ProctoringConsole";
-import { MultiPill } from "./UsersFilters";
-import { FILTER_TIPS } from "../data/filterTips";
+import { AppliedFilters, FilterButton, type FilterField } from "./FilterBar";
 import {
-  DateRangePill,
+  DateRangeButton,
   allTimeDateRange,
-  isAllTimeRange,
   dateRangeIncludes,
   type DateRangeState,
 } from "./DateRangeFilter";
@@ -257,11 +256,13 @@ export function ProctoringPage({
    *  its tick with nothing to untick. */
   const examNames = useReviewedQuizNames();
 
-  /* All Time IS the Submission Date filter's empty state, so a set range counts
-     towards Clear Filters exactly like a chosen Review Type or Quiz. */
-  const hasFilters =
-    reviewTypeFilter.length + examFilter.length > 0 || !isAllTimeRange(dateRange);
+  const filterFields: FilterField[] = [
+    { key: "reviewTypes", label: "Review Type", tip: FILTER_TIPS.examReviews.reviewType, groups: [{ items: REVIEW_TYPE_OPTIONS }], value: reviewTypeFilter, onChange: setReviewTypeFilter },
+    { key: "quizzes", label: "Quiz", tip: FILTER_TIPS.examReviews.quiz, groups: [{ items: examNames }], value: examFilter, onChange: setExamFilter },
+  ];
 
+  /* All Time IS the Submission Date filter's empty state, so Clear filters
+     puts the range back to it along with the Review Type and Quiz. */
   function clearFilters() {
     setReviewTypeFilter([]);
     setExamFilter([]);
@@ -488,31 +489,17 @@ export function ProctoringPage({
     afterDecision(id, "Re-Upload Requested");
   }
 
-  /* One rename, wherever it comes from — the Name Mismatch card's commit or
-     the pop-up behind the candidate's name. Two things have to move together
-     or the rename only looks like it worked:
+  /* A rename from the pop-up behind the candidate's name. Two things have to
+     move together or the rename only looks like it worked:
        · the USER's profile (the shared roster), not just this submission —
          otherwise the old name is back the moment you leave the page;
-       · every submission this candidate has, not just the open one.
-     The name read off the ID is NOT touched: a plain rename says nothing about
-     what the document reads. The Name Mismatch card re-checks the new name
-     against it at once — a rename to the ID's name clears the card without
-     waiting for Approve; any other name leaves it up (spec review 2026-10-13). */
+       · every submission this candidate has, not just the open one. */
   function renameCandidate(userId: string, name: string) {
     renameUser(userId, name);
     setList((prev) =>
       prev.map((s) => (s.userId === userId ? { ...s, candidateName: name } : s)),
     );
   }
-
-  /* The Name Mismatch card's commit: the reviewer has decided which name to
-     keep, which settles the mismatch on THIS submission — the one being
-     approved. Other open submissions keep their own check. */
-  function resolveMismatch(id: string, userId: string, name: string) {
-    renameCandidate(userId, name);
-    setList((prev) => prev.map((s) => (s.id === id ? { ...s, idDetectedName: name } : s)));
-  }
-
 
   if (active) {
     return (
@@ -533,8 +520,6 @@ export function ProctoringPage({
         }
         onReject={(details) => decide(active.id, "rejected", "Attempt Rejected", details?.reasons)}
         onRequestId={() => requestReupload(active.id)}
-        // Approve's implicit rename — the approve toast already covers it.
-        onUpdateName={(name) => resolveMismatch(active.id, active.userId, name)}
         // The hover card's pencil: a rename on its own, so it gets its own toast.
         onRenameUser={(userId, name) => {
           renameCandidate(userId, name);
@@ -596,49 +581,13 @@ export function ProctoringPage({
                   onCommit={setQuery}
                   secondary
                 />
+                {/* The range decides whether a row is listed; All Time (unset)
+                    narrows nothing, and Clear filters puts it back there. */}
+                <DateRangeButton label={t("Submission Date")} value={dateRange} onChange={setDateRange} tip={FILTER_TIPS.examReviews.dateRange} />
+                <FilterButton fields={filterFields} />
               </div>
 
-              {/* The same filter row every other list page carries: shared
-                  PillTrigger pills over one Clear Filters link. */}
-              <div className="filters">
-                <MultiPill
-                  label={t("Review Type")}
-                  all={REVIEW_TYPE_OPTIONS}
-                  value={reviewTypeFilter}
-                  onApply={setReviewTypeFilter}
-                  tip={FILTER_TIPS.examReviews.reviewType}
-                />
-                <MultiPill
-                  label="Quiz"
-                  all={examNames}
-                  value={examFilter}
-                  onApply={setExamFilter}
-                  searchable
-                  searchPlaceholder={t("Search Quizzes...")}
-                  width={300}
-                  tip={FILTER_TIPS.examReviews.quiz}
-                />
-                {/* A filter like the two before it, not the right-edge pill
-                    Companies parks: on this page the range really does decide
-                    whether a row is listed, so it names the date it filters on
-                    ("Submission Date"), sits inline, goes dashed at All Time —
-                    which narrows nothing, so it IS unapplied — and clears with
-                    the rest. `align="left"` opens its wide panel along the row
-                    now that it no longer hangs off the right edge. */}
-                <DateRangePill
-                  label={t("Submission Date")}
-                  value={dateRange}
-                  onChange={setDateRange}
-                  tip={FILTER_TIPS.examReviews.dateRange}
-                  allTimeIsEmpty
-                  align="left"
-                />
-                {hasFilters && (
-                  <button className="filter-clear-link" onClick={clearFilters}>
-{t("Clear Filters")}
-</button>
-                )}
-              </div>
+              <AppliedFilters fields={filterFields} onClearAll={clearFilters} />
 
               {/* Table — the shared .table system the Hands-On Task Submissions
                   page uses, minus Edit Columns (this column set is fixed). */}

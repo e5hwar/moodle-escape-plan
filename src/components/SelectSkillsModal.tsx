@@ -1,4 +1,5 @@
 import { useDsText } from "../designSystem";
+import { FILTER_TIPS } from "../data/filterTips";
 import { useEffect, useMemo, useState } from "react";
 import { SKILL_STATUSES, type Skill } from "../data/skills";
 import {
@@ -10,15 +11,14 @@ import {
 } from "../data/skillGraph";
 import { PrmModal } from "./PrmModal";
 import { TableCols } from "./TableCols";
-import { MultiPill } from "./UsersFilters";
-import { FILTER_TIPS } from "../data/filterTips";
+import { AppliedFilters, FilterButton, type FilterField } from "./FilterBar";
 import { CheckIcon, CheckboxDashIcon, SortIcon, PagePrevIcon, PageNextIcon } from "./icons";
 import { EntitySearch } from "./UsersSearch";
 import { TableEmpty } from "./TableEmpty";
 
 /* Select Skills — the Mastery Skill wizard's Linked Skills picker. The same
  * table-picker chrome as Select Tasks (Figma 682:2321, `.stm-*`, full-screen
- * PrmModal): search, filter pills, a compact Skills table carrying the Skills
+ * PrmModal): search + Filter bar, a compact Skills table carrying the Skills
  * table's column names with a select-all header, and pagination, with Cancel /
  * Continue in the modal footer.
  *
@@ -63,7 +63,7 @@ export function SelectSkillsModal({
   const t = useDsText();
   const [query, setQuery] = useState("");
   /* Opens on Active Skills only — an archived Skill can't be earned, so it
-     would make the Mastery Skill unearnable. Clearing the pill reveals them. */
+     would make the Mastery Skill unearnable. Clearing the filter reveals them. */
   const [statuses, setStatuses] = useState<string[]>(["Active"]);
   const [taskF, setTaskF] = useState<string[]>([]);
   const [certs, setCerts] = useState<string[]>([]);
@@ -159,7 +159,12 @@ export function SelectSkillsModal({
     };
   }
 
-  const tips = FILTER_TIPS.skillPicker;
+  const filterFields: FilterField[] = [
+    { key: "status", label: "Status", tip: FILTER_TIPS.skillPicker.status, groups: [{ items: [...SKILL_STATUSES] }], value: statuses, onChange: resetPage(setStatuses) },
+    { key: "task", label: t("Linked Task"), tip: FILTER_TIPS.skillPicker.task, groups: [{ items: allTasks }], value: taskF, onChange: resetPage(setTaskF), searchable: true },
+    { key: "certifications", label: "Certifications", tip: FILTER_TIPS.skillPicker.certifications, groups: [{ items: allCerts }], value: certs, onChange: resetPage(setCerts), searchable: true },
+    { key: "industries", label: "Industries", tip: FILTER_TIPS.skillPicker.industry, groups: [{ items: INDUSTRY_OPTIONS }], value: inds, onChange: resetPage(setInds), searchable: true },
+  ];
 
   return (
     <PrmModal
@@ -186,41 +191,20 @@ export function SelectSkillsModal({
                 setPage(1);
               }}
             />
+            <FilterButton fields={filterFields} />
           </div>
 
-          <div className="filters stm-filters">
-            <MultiPill label="Status" all={[...SKILL_STATUSES]} value={statuses} onApply={resetPage(setStatuses)} width={200} tip={tips.status} />
-            <MultiPill
-              label={t("Linked Task")}
-              all={allTasks}
-              value={taskF}
-              onApply={resetPage(setTaskF)}
-              searchable
-              searchPlaceholder={t("Search Tasks...")}
-              width={300}
-              tip={tips.task}
-            />
-            <MultiPill
-              label="Certifications"
-              all={allCerts}
-              value={certs}
-              onApply={resetPage(setCerts)}
-              searchable
-              searchPlaceholder={t("Search Certifications...")}
-              width={300}
-              tip={tips.certifications}
-            />
-            <MultiPill
-              label="Industries"
-              all={INDUSTRY_OPTIONS}
-              value={inds}
-              onApply={resetPage(setInds)}
-              searchable
-              searchPlaceholder={t("Search Industries/Sub-Industries...")}
-              width={300}
-              tip={tips.industry}
-            />
-          </div>
+          <AppliedFilters
+            fields={filterFields}
+            onClearAll={() => {
+              setStatuses([]);
+              setTaskF([]);
+              setCerts([]);
+              setInds([]);
+              setPage(1);
+            }}
+            className="stm-filters"
+          />
         </div>
 
         <div className="stm-table-wrap">

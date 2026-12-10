@@ -28,7 +28,6 @@ export const TASK_TYPES = [
   "Quiz",
   "Hands-On Task",
   "Resource",
-  "ID Upload",
 ];
 
 export const VISIBILITIES = ["Hidden", "Visible"];
@@ -103,6 +102,19 @@ export function matchesTagFilter(
   return selected.some((t) =>
     t === AUDIENCE_ALL_USERS || t === AUDIENCE_B2B_ONLY ? audienceOf(list) === t : list.includes(t),
   );
+}
+
+/** The Filter bar's tag fields (Audience, Partnership, Trade) are separate
+ *  filters: a record must match one picked tag in EVERY group that has a
+ *  pick. Use this rather than `matchesTagFilter` on a whole `tags` selection. */
+export function matchesTagGroups(
+  tags: string[] | undefined,
+  selected: readonly string[],
+): boolean {
+  return TAG_GROUPS.every((g) => {
+    const picked = selected.filter((t) => g.tags.includes(t));
+    return picked.length === 0 || matchesTagFilter(tags, picked);
+  });
 }
 
 /** The tag a record carries within a category, or undefined if none. */

@@ -1,4 +1,5 @@
 import { useDsText } from "../designSystem";
+import { FILTER_TIPS } from "../data/filterTips";
 import { useEffect, useMemo, useState } from "react";
 import { mergeUserOf, userTypeOf, type MergeUser } from "../data/mergeAccounts";
 import {
@@ -11,9 +12,7 @@ import {
   type User,
 } from "../data/users";
 import { PrmModal } from "./PrmModal";
-import { Dropdown } from "./Dropdown";
-import { PillTrigger, SectionedMultiSelect, summarize } from "./Filters";
-import { FILTER_TIPS } from "../data/filterTips";
+import { AppliedFilters, FilterButton, type FilterField } from "./FilterBar";
 import { CheckIcon, SortIcon, PagePrevIcon, PageNextIcon } from "./icons";
 import { EntitySearch, type SearchScope } from "./UsersSearch";
 import { TableCols } from "./TableCols";
@@ -21,7 +20,7 @@ import { TableEmpty } from "./TableEmpty";
 
 /* Select Users — the Merge Accounts twin of SelectTasksModal (Figma 682:2321).
  * Clicking either account field on step 1 opens this table picker: search bar,
- * four filter pills, a table and pagination inside the shared PrmModal shell,
+ * the Filter bar, a table and pagination inside the shared PrmModal shell,
  * with Cancel / Continue in the modal's own footer.
  *
  * It picks BOTH accounts in one pass — the first tick is the account to keep,
@@ -134,7 +133,7 @@ export function SelectUsersModal({
     return () => document.removeEventListener("keydown", onKey);
   }, [onCancel]);
 
-  /* Company names + how many accounts each has — the pill's options and the
+  /* Company names + how many accounts each has — the Company filter's options and the
      search bar's `Company:` scope share both. */
   const companyOptions = useMemo(() => {
     const counts = new Map<string, number>();
@@ -146,7 +145,7 @@ export function SelectUsersModal({
   const allCompanies = companyOptions.names;
 
   /* One scope, exactly as on the Users page: picking a company in the bar is a
-     pending draft until Enter, which moves it into the Company pill below. */
+     pending draft until Enter, which moves it into the Company filter. */
   const scopes: SearchScope[] = [
     {
       token: "Company",
@@ -214,6 +213,18 @@ export function SelectUsersModal({
     };
   }
 
+  /* Transfer Subscription (b2cOnly) drops User Type and Role. */
+  const filterFields: FilterField[] = [
+    ...(b2cOnly
+      ? []
+      : [{ key: "type", label: t("User Type"), tip: FILTER_TIPS.userPicker.type, groups: [{ items: USER_TYPES }], value: types, onChange: resetPage(setTypes) }]),
+    { key: "subscription", label: "Subscription", tip: FILTER_TIPS.userPicker.subscription, groups: [{ items: SUBSCRIPTIONS }], value: subs, onChange: resetPage(setSubs) },
+    { key: "company", label: "Company", tip: FILTER_TIPS.userPicker.company, groups: [{ items: allCompanies }], value: companies, onChange: resetPage(setCompanies) },
+    ...(b2cOnly
+      ? []
+      : [{ key: "role", label: "Role", tip: FILTER_TIPS.userPicker.role, groups: [{ items: ROLES }], value: roles, onChange: resetPage(setRoles) }]),
+  ];
+
   return (
     <PrmModal
       drawer
@@ -227,121 +238,32 @@ export function SelectUsersModal({
     >
       <div className="stm">
         <div className="stm-toolbar">
-          <EntitySearch
-            scopes={scopes}
-            placeholder={t("Search Users by Name, Email, or Phone...")}
-            query={committedQuery}
-            onCommit={(q) => {
-              setCommittedQuery(q);
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <EntitySearch
+                scopes={scopes}
+                placeholder={t("Search Users by Name, Email, or Phone...")}
+                query={committedQuery}
+                onCommit={(q) => {
+                  setCommittedQuery(q);
+                  setPage(1);
+                }}
+              />
+            </div>
+            <FilterButton fields={filterFields} />
+          </div>
+
+          <AppliedFilters
+            fields={filterFields}
+            onClearAll={() => {
+              setTypes([]);
+              setSubs([]);
+              setCompanies([]);
+              setRoles([]);
               setPage(1);
             }}
+            className="stm-filters"
           />
-
-          <div className="filters stm-filters">
-            {!b2cOnly && (
-            <Dropdown
-              width={200}
-              trigger={({ open, toggle: tg }) => (
-                <PillTrigger
-                  label={t("User Type")}
-                  tip={FILTER_TIPS.userPicker.type}
-                  value={summarize(types, USER_TYPES)}
-                  open={open}
-                  toggle={tg}
-                  onClear={() => resetPage(setTypes)([])}
-                />
-              )}
-            >
-              {({ close }) => (
-                <SectionedMultiSelect
-                  sections={[{ items: USER_TYPES }]}
-                  value={types}
-                  onApply={(v) => {
-                    resetPage(setTypes)(v);
-                    close();
-                  }}
-                />
-              )}
-            </Dropdown>
-            )}
-
-            <Dropdown
-              width={220}
-              trigger={({ open, toggle: tg }) => (
-                <PillTrigger
-                  label="Subscription"
-                  tip={FILTER_TIPS.userPicker.subscription}
-                  value={summarize(subs, SUBSCRIPTIONS)}
-                  open={open}
-                  toggle={tg}
-                  onClear={() => resetPage(setSubs)([])}
-                />
-              )}
-            >
-              {({ close }) => (
-                <SectionedMultiSelect
-                  sections={[{ items: SUBSCRIPTIONS }]}
-                  value={subs}
-                  onApply={(v) => {
-                    resetPage(setSubs)(v);
-                    close();
-                  }}
-                />
-              )}
-            </Dropdown>
-
-            <Dropdown
-              width={260}
-              trigger={({ open, toggle: tg }) => (
-                <PillTrigger
-                  label="Company"
-                  tip={FILTER_TIPS.userPicker.company}
-                  value={summarize(companies, allCompanies)}
-                  open={open}
-                  toggle={tg}
-                  onClear={() => resetPage(setCompanies)([])}
-                />
-              )}
-            >
-              {({ close }) => (
-                <SectionedMultiSelect
-                  sections={[{ items: allCompanies }]}
-                  value={companies}
-                  onApply={(v) => {
-                    resetPage(setCompanies)(v);
-                    close();
-                  }}
-                />
-              )}
-            </Dropdown>
-
-            {!b2cOnly && (
-            <Dropdown
-              width={220}
-              trigger={({ open, toggle: tg }) => (
-                <PillTrigger
-                  label="Role"
-                  tip={FILTER_TIPS.userPicker.role}
-                  value={summarize(roles, ROLES)}
-                  open={open}
-                  toggle={tg}
-                  onClear={() => resetPage(setRoles)([])}
-                />
-              )}
-            >
-              {({ close }) => (
-                <SectionedMultiSelect
-                  sections={[{ items: ROLES }]}
-                  value={roles}
-                  onApply={(v) => {
-                    resetPage(setRoles)(v);
-                    close();
-                  }}
-                />
-              )}
-            </Dropdown>
-            )}
-          </div>
         </div>
 
         <div className="stm-table-wrap">

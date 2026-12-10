@@ -77,7 +77,8 @@ export function PriceIdMatrix({
   flagEmpty = false,
 }: {
   columns: PriceIdColumnSpec[];
-  onAdd: () => void;
+  /** Omit to hide the Add tile (e.g. once the column cap is reached). */
+  onAdd?: () => void;
   addLabel?: string;
   /** True after a blocked create attempt: redden every cell still empty. */
   flagEmpty?: boolean;
@@ -126,10 +127,12 @@ export function PriceIdMatrix({
           </div>
         ))}
       </div>
-      <button className="price-idm-add" onClick={onAdd}>
-        <StepperPlusIcon />
-        <span>{t(addLabel)}</span>
-      </button>
+      {onAdd && (
+        <button className="price-idm-add" onClick={onAdd}>
+          <StepperPlusIcon />
+          <span>{t(addLabel)}</span>
+        </button>
+      )}
     </div>
   );
 }

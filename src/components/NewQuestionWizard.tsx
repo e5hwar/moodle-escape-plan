@@ -3,7 +3,6 @@ import { Fragment, useMemo, useRef, useState } from "react";
 import { useRowDrag } from "../hooks/useRowDrag";
 import { NO_CHANGES_TIP } from "./PrmModal";
 import {
-  FILE_UPLOAD_DEFAULTS,
   flattenCategories,
   saveAsNextVersion,
   supportsGrading,
@@ -24,7 +23,7 @@ import { WizardKeyHint, useWizardEnterShortcut } from "./wizardKeys";
 
 /* ─────────────────  Types  ───────────────── */
 
-type QType = "mcq" | "true-false" | "match" | "short" | "file" | "scale";
+type QType = "mcq" | "true-false" | "match" | "short" | "scale";
 type MatchGrading = "all-or-nothing" | "partial";
 
 type Choice = { id: string; text: string; textEs: string; grade: number };
@@ -54,9 +53,6 @@ type QuestionDraft = {
   scaleMinLabelEs: string;
   scaleMaxLabel: string;
   scaleMaxLabelEs: string;
-  // File upload — "default" keeps the system-wide limit
-  maxFiles: string;
-  maxSizeMb: string;
   // Grading & settings
   grading: boolean;
   randomise: boolean;
@@ -84,12 +80,18 @@ const TYPE_LABELS: Record<QType, string> = {
   "true-false": "True/False",
   match: "Match the Following",
   short: "Short Answer",
-  file: "File Upload",
   scale: "Linear Scale",
 };
 
-const TYPE_ORDER: QType[] = ["mcq", "true-false", "match", "short", "scale", "file"];
+const TYPE_ORDER: QType[] = ["mcq", "true-false", "match", "short", "scale"];
 const TYPE_BY_LABEL = new Map(TYPE_ORDER.map((t) => [TYPE_LABELS[t], t]));
+
+/* Types a Quiz can't use (they can't be graded), so the Question Type menu
+   notes where they do fit — a note, not hiding or an error, since the menu
+   doesn't know where the question will end up (PRD-619). Opened from a form,
+   every listed type fits, so the note drops. */
+const FEEDBACK_ONLY_TYPES: ReadonlySet<QType> = new Set(["short", "scale"]);
+const FEEDBACK_ONLY_NOTE = "Only available on Feedback Forms";
 
 /* The editor's page title names the type it is on (Figma 739:1504 — "New
    Multiple-Choice Question"), so it changes with the Question Type dropdown. */
@@ -98,7 +100,6 @@ const TYPE_TITLES: Record<QType, string> = {
   "true-false": "True/False",
   match: "Match the Following",
   short: "Short Answer",
-  file: "File Upload",
   scale: "Linear Scale",
 };
 
@@ -164,8 +165,6 @@ function editorType(t: QuestionType): QType {
       return "match";
     case "Short answer":
       return "short";
-    case "File upload":
-      return "file";
     case "Linear scale":
       return "scale";
     default:
@@ -218,8 +217,6 @@ function buildInitial(
     scaleMinLabelEs: "",
     scaleMaxLabel: "",
     scaleMaxLabelEs: "",
-    maxFiles: String(FILE_UPLOAD_DEFAULTS.maxFiles),
-    maxSizeMb: String(FILE_UPLOAD_DEFAULTS.maxSizeMb),
     grading: true,
     randomise: baseType === "mcq",
     fbCorrect: "",
@@ -267,8 +264,6 @@ function buildInitial(
     scaleMinLabelEs: es && editing.scale?.minLabel ? `[ES] ${editing.scale.minLabel}` : "",
     scaleMaxLabel: editing.scale?.maxLabel ?? "",
     scaleMaxLabelEs: es && editing.scale?.maxLabel ? `[ES] ${editing.scale.maxLabel}` : "",
-    maxFiles: editing.fileRules ? String(editing.fileRules.maxFiles) : base.maxFiles,
-    maxSizeMb: editing.fileRules ? String(editing.fileRules.maxSizeMb) : base.maxSizeMb,
     grading: editing.gradingEnabled && supportsGrading(editing.type),
     randomise: editing.randomise,
     fbCorrect: editing.feedback?.correct ?? "",
@@ -440,6 +435,9 @@ type Props = {
   initialCategoryPath?: string[];
   /** Type picked in the Create Question menu — the editor opens on it. */
   initialType?: QuestionType;
+  /** Opened from a Feedback Form — every listed type fits, so the
+   *  "Only available on Feedback Forms" notes drop. */
+  forFeedbackForm?: boolean;
   editingQuestion?: Question;
   /** The full trail above the editor (Figma 1417:1395), outermost first —
    *  it depends on where the editor was opened (the Question Bank, a Feedback
@@ -463,9 +461,7 @@ function questionFromDraft(d: QuestionDraft, hasSpanish: boolean, cats: Category
           ? "Match the following"
           : d.type === "short"
             ? "Short answer"
-            : d.type === "file"
-              ? "File upload"
-              : "Linear scale";
+            : "Linear scale";
   const catOption = flattenCategories(cats).find((o) => o.key === d.catKey);
   const q: Question = {
     id: `Q-${10480 + createdSeq++}`,
@@ -506,15 +502,6 @@ function questionFromDraft(d: QuestionDraft, hasSpanish: boolean, cats: Category
       maxLabel: d.scaleMaxLabel || undefined,
     };
   }
-  if (d.type === "file") {
-    /* Left at the system-wide default, the question sets no limits of its own
-       and follows the default (`fileRulesOf`); only a change is stored. */
-    const maxFiles = Number(d.maxFiles) || FILE_UPLOAD_DEFAULTS.maxFiles;
-    const maxSizeMb = Number(d.maxSizeMb) || FILE_UPLOAD_DEFAULTS.maxSizeMb;
-    if (maxFiles !== FILE_UPLOAD_DEFAULTS.maxFiles || maxSizeMb !== FILE_UPLOAD_DEFAULTS.maxSizeMb) {
-      q.fileRules = { maxFiles, maxSizeMb };
-    }
-  }
   // A type with no partial-credit row can't carry partial feedback, whatever
   // the draft still holds from a type the author moved away from.
   const partial = d.type === "true-false" ? "" : d.fbPartial;
@@ -534,6 +521,7 @@ export function NewQuestionWizard({
   onSave,
   initialCategoryPath,
   initialType,
+  forFeedbackForm = false,
   editingQuestion,
   crumbs,
 }: Props) {
@@ -676,6 +664,7 @@ export function NewQuestionWizard({
               data={data}
               update={update}
               isEditing={isEditing}
+              forFeedbackForm={forFeedbackForm}
               catOptions={catOptions}
               missing={missing} touch={touch}
               gradable={gradable}
@@ -695,7 +684,6 @@ export function NewQuestionWizard({
             {data.type === "match" && (
               <MatchSection data={data} update={update} missing={missing} touch={touch} />
             )}
-            {data.type === "file" && <FileRulesSection data={data} update={update} />}
             {data.type === "scale" && <ScaleRangeSection data={data} update={update} />}
             {data.type === "scale" && (
               <ScaleLabelsSection data={data} update={update} missing={missing} touch={touch} />
@@ -742,6 +730,7 @@ function SetupSection({
   data,
   update,
   isEditing,
+  forFeedbackForm,
   catOptions,
   missing,
   gradable,
@@ -751,6 +740,7 @@ function SetupSection({
   data: QuestionDraft;
   update: (p: Partial<QuestionDraft>) => void;
   isEditing: boolean;
+  forFeedbackForm: boolean;
   catOptions: { key: string; label: string }[];
   missing: ReadonlySet<string>;
   gradable: boolean;
@@ -801,13 +791,17 @@ function SetupSection({
           <label className="form-label">
             {t("Question Type")}<span className="req">*</span>
           </label>
-          {/* Same single-select as Category, without the search header — six
+          {/* Same single-select as Category, without the search header — five
               fixed types is a glance, not a lookup. */}
           <SelectField
             value={TYPE_LABELS[data.type]}
             disabled={isEditing}
             options={TYPE_ORDER.map((k) => TYPE_LABELS[k])}
             dsCase
+            optionDetail={(label) => {
+              const k = TYPE_BY_LABEL.get(label);
+              return !forFeedbackForm && k && FEEDBACK_ONLY_TYPES.has(k) ? t(FEEDBACK_ONLY_NOTE) : null;
+            }}
             onChange={(label) => {
               const t = TYPE_BY_LABEL.get(label);
               if (t) changeType(t);
@@ -1277,66 +1271,6 @@ function MatchScoringSection({
             desc="Each correct match earns a proportional share of the mark."
           />
         </div>
-      </div>
-    </div>
-  );
-}
-
-/** How many files a learner may attach: 1–10, plain numbers. */
-const FILE_COUNT_STEPS = Array.from({ length: 10 }, (_, i) => String(i + 1));
-
-/** How large each file may be. A size ladder, NOT the count's 1–10 — a 10 MB
- *  ceiling would reject most of what a learner photographs or scans. */
-const FILE_SIZE_STEPS = ["5", "10", "25", "50", "100"];
-
-/** Anything the list doesn't cover — a draft from an older shape of this field
- *  — reads as that field's own default. The list is the whole vocabulary;
- *  nothing else gets to appear in it. */
-const limitValue = (steps: readonly string[], v: string, fallback: string) =>
-  steps.includes(v) ? v : fallback;
-
-/** The size field shows its unit — "5 MB", not "5" — while the draft keeps the
- *  plain number, so `fileRules.maxSizeMb` stays numeric. */
-const sizeLabel = (v: string) => `${v} MB`;
-
-function FileRulesSection({
-  data,
-  update,
-}: {
-  data: QuestionDraft;
-  update: (p: Partial<QuestionDraft>) => void;
-}) {
-  const t = useDsText();
-  /* Two ordinary rail fields now — the same searchless SelectField as Question
-     Type, at full width — so they don't need a heading over them: the wizards'
-     rule is a flat label / control / subtext stack. Both open on the
-     system-wide default (`FILE_UPLOAD_DEFAULTS`); a question left there sets
-     no limits of its own and follows the default. */
-  const defFiles = String(FILE_UPLOAD_DEFAULTS.maxFiles);
-  const defSize = String(FILE_UPLOAD_DEFAULTS.maxSizeMb);
-  return (
-    <div className="wizard-fields">
-      <div className="form-group">
-        <label className="form-label">{t("Maximum Files Allowed")}</label>
-        <SelectField
-          value={limitValue(FILE_COUNT_STEPS, data.maxFiles, defFiles)}
-          options={FILE_COUNT_STEPS}
-          onChange={(v) => update({ maxFiles: v })}
-          className="select-field--full"
-        />
-        <p className="form-help">Default: {defFiles}</p>
-      </div>
-      <div className="form-group">
-        <label className="form-label">{t("Maximum File Size")}</label>
-        <SelectField
-          value={sizeLabel(limitValue(FILE_SIZE_STEPS, data.maxSizeMb, defSize))}
-          options={FILE_SIZE_STEPS.map(sizeLabel)}
-          onChange={(v) => update({ maxSizeMb: String(parseInt(v, 10)) })}
-          className="select-field--full"
-        />
-        <p className="form-help">
-          Default: {defSize}MB · {FILE_UPLOAD_DEFAULTS.fileTypes.join(", ")} files
-        </p>
       </div>
     </div>
   );

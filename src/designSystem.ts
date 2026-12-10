@@ -50,24 +50,20 @@ export function getDesignSystem(): DesignSystem {
 
 export function setDesignSystem(ds: DesignSystem) {
   if (ds === current) return;
-  const from = current;
-  current = ds;
-  /* The Lab look crossfades in and out over 160ms (src/lab-ds.css, "The
-   * switch itself") through a View Transition; a switch between the other two
-   * looks stays instant, as before. The attribute scopes the transition's CSS
-   * so nothing else in the app picks it up. */
-  const root = document.documentElement;
-  const crossfade =
-    (ds === "lab" || from === "lab") &&
-    typeof document.startViewTransition === "function" &&
-    !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (crossfade) {
-    root.setAttribute("data-ds-switching", "");
-    const t = document.startViewTransition(() => apply(ds));
-    t.finished.finally(() => root.removeAttribute("data-ds-switching"));
-  } else {
-    apply(ds);
+  /* Play Area, Lab and Light are frozen (2026-12-10): they are drawn by the
+   * snapshot in frozen/src, not by this code. Store the choice and reload;
+   * src/boot.ts then starts the snapshot on the same URL. */
+  if (ds !== "skillcat") {
+    try {
+      localStorage.setItem(KEY, ds);
+    } catch {
+      return; /* storage blocked — no way to hand over to the snapshot */
+    }
+    window.location.reload();
+    return;
   }
+  current = ds;
+  apply(ds);
   try {
     localStorage.setItem(KEY, ds);
   } catch {

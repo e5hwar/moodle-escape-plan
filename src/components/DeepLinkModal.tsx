@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { CAREER_STAGES, useLiveCerts, type Certification } from "../data/certifications";
 import { SYSTEM_DEEP_LINKS, certDeepLink } from "../data/deepLinks";
 import { PrmModal } from "./PrmModal";
-import { CertFilters, certMatches, type CertFilterState } from "./CertFilters";
+import { certMatches, useCertFilterFields, NO_CERT_FILTERS, type CertFilterState } from "./CertFilters";
+import { AppliedFilters, FilterButton } from "./FilterBar";
 import { CertificationsSearch } from "./CertificationsSearch";
 import { RowChevronIcon, SearchIcon, SortIcon, PagePrevIcon, PageNextIcon } from "./icons";
 import { SearchTrailing } from "./SearchPanelParts";
@@ -93,6 +94,8 @@ export function DeepLinkModal({
   const [tab, setTab] = useState<Tab>("cert");
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<CertFilterState>(DEFAULT_CERT_FILTERS);
+  // Setup status is the Certifications page's own (it isn't in certMatches).
+  const certFilterFields = useCertFilterFields(filters, setFilters, ["setup"]);
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "name", dir: "asc" });
 
@@ -199,8 +202,9 @@ export function DeepLinkModal({
                 query={query}
                 onCommit={setQuery}
               />
+              <FilterButton fields={certFilterFields} />
             </div>
-            <CertFilters filters={filters} setFilters={setFilters} />
+            <AppliedFilters fields={certFilterFields} onClearAll={() => setFilters(NO_CERT_FILTERS)} />
           </div>
         ) : (
           <div className="stm-toolbar">

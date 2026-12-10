@@ -9,11 +9,11 @@ import { NoteCard } from "./NoteCard";
 import { ImageUploadField, type PickedImage } from "./ImageUploadField";
 import { RichTextField } from "./RichTextField";
 import { CharCount, LimitError } from "./CharCount";
-import { DESCRIPTION_MAX, NAME_MAX, isOver, limitClass, limitLabel } from "../data/fieldLimits";
+import { BANNER_TEXT_MAX, DESCRIPTION_MAX, NAME_MAX, NAME_SUGGESTED, isOver, limitClass, limitLabel } from "../data/fieldLimits";
 import { CertSplitTaskWizard } from "./CertSplitTaskWizard";
 import { Dropdown } from "./Dropdown";
 import { useTipWhileClosed } from "./HoverTooltip";
-import { SearchIcon, AddCircleIcon, ChevronRightIcon, DragHandleIcon, RowKebabIcon, PlusThinIcon, CardMinusIcon, PencilIcon } from "./icons";
+import { SearchIcon, InfoCircleIcon, AddCircleIcon, ChevronRightIcon, DragHandleIcon, RowKebabIcon, PlusThinIcon, CardMinusIcon, PencilIcon } from "./icons";
 import { WizardStepRail, useWizardStepStatuses } from "./WizardStepRail";
 import { leave, useMovedPast, useTouchedKeys } from "./fieldFlags";
 import { useEdgeLineGate, WizardGateEdges } from "./wizardGate";
@@ -450,6 +450,12 @@ function newConditionSet(): ConditionSet {
   return { id: nodeId("cs"), items: [] };
 }
 
+/** A Lesson holds at most this many Tasks (PRD-612; the backend enforces it
+ *  too). A full Lesson's Add Tasks row greys out, and the Add Existing picker
+ *  stops at the slots left. */
+export const MAX_LESSON_TASKS = 10;
+const LESSON_FULL_TIP = `This Lesson has ${MAX_LESSON_TASKS} Tasks, the most a Lesson can hold`;
+
 function newLesson(): CertLesson {
   return { id: nodeId("le"), nameEn: "", nameEs: "", descEn: "", descEs: "", hidden: false, tasks: [] };
 }
@@ -729,9 +735,12 @@ type WizardData = {
   ceus: string;
   industries: string[];
 
-  // Additional Info
-  announceEn: string;
-  announceEs: string;
+  // Additional Info › Announcement (PRD-616): a short banner on the Path and
+  // the longer pop-up text in its description modal, both rich text.
+  bannerEn: string;
+  bannerEs: string;
+  popupEn: string;
+  popupEs: string;
   keywordsEn: string;
   keywordsEs: string;
 
@@ -839,8 +848,10 @@ const BLANK_DATA: WizardData = {
   ceus: "",
   industries: [],
 
-  announceEn: "",
-  announceEs: "",
+  bannerEn: "",
+  bannerEs: "",
+  popupEn: "",
+  popupEs: "",
   keywordsEn: "",
   keywordsEs: "",
 
@@ -956,8 +967,11 @@ function toCertRecord(d: WizardData): Omit<Certification, "id"> {
       : undefined,
     nameEs: d.nameEs.trim() || undefined,
     descriptionEs: d.descEs || undefined,
-    announcement: d.announceEn || undefined,
-    announcementEs: d.announceEs || undefined,
+    announcementBanner: d.bannerEn || undefined,
+    announcementBannerEs: d.bannerEs || undefined,
+    // No banner, no pop-up: the pop-up opens from the banner (PRD-616).
+    announcementPopup: (hasBanner(d) && d.popupEn) || undefined,
+    announcementPopupEs: (hasBanner(d) && d.popupEs) || undefined,
     keywordsEs: keywordsEs.length ? keywordsEs : undefined,
     slug: effectiveSlugOf(d),
     priceIds: d.accessType === "open" ? undefined : { ...d.priceIds },
@@ -1034,8 +1048,10 @@ function buildInitialData(editing?: Certification, restored = false): WizardData
     nameEs: editing.nameEs ?? "",
     descEn: editing.description ?? "",
     descEs: editing.descriptionEs ?? "",
-    announceEn: editing.announcement ?? "",
-    announceEs: editing.announcementEs ?? "",
+    bannerEn: editing.announcementBanner ?? "",
+    bannerEs: editing.announcementBannerEs ?? "",
+    popupEn: editing.announcementPopup ?? "",
+    popupEs: editing.announcementPopupEs ?? "",
     keywordsEs: (editing.keywordsEs ?? []).join(", "),
     timeValue: editing.timeToComplete ? String(editing.timeToComplete.value) : "",
     timeUnit: editing.timeToComplete?.unit ?? BLANK_DATA.timeUnit,
@@ -1094,6 +1110,12 @@ const STEPS: { id: string; label: string; sub: string; desc: string; tip?: strin
   },
 ];
 
+/** Announcement Pop-Up Text is only offered once the Banner Text has its
+ *  English half (EN is the required half of a bilingual pair). */
+function hasBanner(d: Pick<WizardData, "bannerEn">): boolean {
+  return d.bannerEn.trim() !== "";
+}
+
 /* What each mandatory field is called in the tooltip on the disabled Create
    Certification button — the gap keys `collectMissing` returns are internal. */
 const REQUIRED_FIELD_LABELS: Record<string, string> = {
@@ -1102,7 +1124,8 @@ const REQUIRED_FIELD_LABELS: Record<string, string> = {
   completion: "Completion Criteria",
   nameLimit: limitLabel("Name", NAME_MAX),
   descLimit: limitLabel("Description", DESCRIPTION_MAX),
-  announceLimit: limitLabel("Announcement", DESCRIPTION_MAX),
+  bannerLimit: limitLabel("Banner Text", BANNER_TEXT_MAX),
+  popupLimit: limitLabel("Pop-Up Text", DESCRIPTION_MAX),
   keywordsLimit: limitLabel("Keywords", NAME_MAX),
   slug: "Deep Link",
 };
@@ -1160,6 +1183,14 @@ export function NewCertificationWizard({ onClose, onCreate, onSave, editingCert,
   // Where the "Add Existing Task" library picker will drop its Tasks, or null
   // while the picker is closed.
   const [existingPicker, setExistingPicker] = useState<{ courseId: string; lessonId?: string } | null>(null);
+  // Task slots left in the Lesson the picker adds to; null for a loose Task.
+  const lessonSlotsLeft = (() => {
+    if (!existingPicker?.lessonId) return null;
+    const co = data.courses.find((c) => c.id === existingPicker.courseId);
+    const ch = co?.children.find((c) => c.kind === "lesson" && c.lesson.id === existingPicker.lessonId);
+    const n = ch?.kind === "lesson" ? ch.lesson.tasks.length : 0;
+    return Math.max(0, MAX_LESSON_TASKS - n);
+  })();
   const [previewTask, setPreviewTask] = useState<Task | null>(null);
   // Closing the picker drops its preview with it.
   useEffect(() => {
@@ -1222,8 +1253,11 @@ export function NewCertificationWizard({ onClose, onCreate, onSave, editingCert,
       if (isOver(DESCRIPTION_MAX, d.descEn, d.descEs)) {
         gaps.push({ step: stepIndex("details"), key: "descLimit" });
       }
-      if (isOver(DESCRIPTION_MAX, d.announceEn, d.announceEs)) {
-        gaps.push({ step: stepIndex("additional"), key: "announceLimit" });
+      if (isOver(BANNER_TEXT_MAX, d.bannerEn, d.bannerEs)) {
+        gaps.push({ step: stepIndex("additional"), key: "bannerLimit" });
+      }
+      if (hasBanner(d) && isOver(DESCRIPTION_MAX, d.popupEn, d.popupEs)) {
+        gaps.push({ step: stepIndex("additional"), key: "popupLimit" });
       }
       if (isOver(NAME_MAX, d.keywordsEn, d.keywordsEs)) {
         gaps.push({ step: stepIndex("additional"), key: "keywordsLimit" });
@@ -1605,6 +1639,18 @@ export function NewCertificationWizard({ onClose, onCreate, onSave, editingCert,
           <SelectRequirementModal
             only="task"
             allCreators
+            maxPicks={lessonSlotsLeft ?? undefined}
+            header={
+              lessonSlotsLeft != null ? (
+                <NoteCard
+                  role="note"
+                  singleLine
+                  icon={<InfoCircleIcon />}
+                  title={`${lessonSlotsLeft} of ${MAX_LESSON_TASKS} Task Slots Left`}
+                  body={`A Lesson can hold at most ${MAX_LESSON_TASKS} Tasks, so you can add up to ${lessonSlotsLeft} more here.`}
+                />
+              ) : undefined
+            }
             title={t("Add Existing Tasks")}
             description={`Adding to ${destinationLabel(data.courses, existingPicker)}. Library Tasks are reused, not duplicated.`}
             confirmNoun="Task"
@@ -1908,19 +1954,42 @@ function AdditionalInfoStep({
     <>
       <div className="form-group">
         <label className="form-label">
-          {t("Announcement")}
-          <LimitError max={DESCRIPTION_MAX} values={[data.announceEn, data.announceEs]} />
+          {t("Announcement Banner Text")}
+          {/* Names' two tiers: amber warning past 52, red block past 128. */}
+          <LimitError max={BANNER_TEXT_MAX} values={[data.bannerEn, data.bannerEs]} />
         </label>
         <RichTextField
-          en={data.announceEn}
-          es={data.announceEs}
-          onChangeEn={(v) => update({ announceEn: v })}
-          onChangeEs={(v) => update({ announceEs: v })}
-          placeholderEn={t("Announcement...")}
-          placeholderEs={t("Anuncio...")}
-          maxLength={DESCRIPTION_MAX}
+          en={data.bannerEn}
+          es={data.bannerEs}
+          onChangeEn={(v) => update({ bannerEn: v })}
+          onChangeEs={(v) => update({ bannerEs: v })}
+          placeholderEn={t("Banner text...")}
+          placeholderEs={t("Texto del banner...")}
+          maxLength={BANNER_TEXT_MAX}
+          suggestedLength={NAME_SUGGESTED}
         />
-        <p className="form-help">{t("Shown to learners currently going through this Certification. Use for important updates.")}</p>
+        <p className="form-help">{t("Shown as a banner on the Path to learners currently going through this Certification.")}</p>
+      </div>
+
+      <div className="form-group">
+        <label className="form-label">
+          {t("Announcement Pop-Up Text")}
+          {hasBanner(data) && <LimitError max={DESCRIPTION_MAX} values={[data.popupEn, data.popupEs]} warn={false} />}
+        </label>
+        {/* Shut until the banner has English text: the pop-up opens from the
+            banner, so without one it has nowhere to show. The placeholder says
+            why (the shared disabled rich-text look, index.css). */}
+        <RichTextField
+          en={data.popupEn}
+          es={data.popupEs}
+          onChangeEn={(v) => update({ popupEn: v })}
+          onChangeEs={(v) => update({ popupEs: v })}
+          placeholderEn={hasBanner(data) ? t("Pop-up text...") : t("Add Banner Text first")}
+          placeholderEs={hasBanner(data) ? t("Texto emergente...") : t("Add Banner Text first")}
+          disabled={!hasBanner(data)}
+          maxLength={hasBanner(data) ? DESCRIPTION_MAX : undefined}
+        />
+        <p className="form-help">{t("Shown in the description modal that opens from the banner.")}</p>
       </div>
 
       <div className="form-group">
@@ -3227,7 +3296,11 @@ function LessonCard({
               onRemove={() => onRemoveTask(t.id)}
             />
           ))}
-          <AddTaskRow onCreateNew={onCreateTask} onAddExisting={onAddExistingTask} />
+          <AddTaskRow
+            full={lesson.tasks.length >= MAX_LESSON_TASKS}
+            onCreateNew={onCreateTask}
+            onAddExisting={onAddExistingTask}
+          />
         </div>
       </div>
     </div>
@@ -3319,12 +3392,24 @@ function RowKebab({
 // the shared picker: pull from the library, or create a new Task of a chosen
 // type.
 function AddTaskRow({
+  full = false,
   onCreateNew,
   onAddExisting,
 }: {
+  /** The Lesson already holds MAX_LESSON_TASKS: the row greys out and opens
+   *  nothing. `aria-disabled` so it can still show its tip on hover. */
+  full?: boolean;
   onCreateNew: (t: TaskTypeKey) => void;
   onAddExisting: () => void;
 }) {
+  if (full) {
+    return (
+      <button className="ctb-add-row is-disabled" aria-disabled data-tip={LESSON_FULL_TIP}>
+        <PlusThinIcon />
+        Add Tasks
+      </button>
+    );
+  }
   return (
     <Dropdown
       width="auto"
@@ -4447,7 +4532,8 @@ export function CertificationSummary({
         title={t("Additional Info")}
         fillBlanks
         rows={[
-          ["Announcement", data.announceEn, true],
+          ["Banner Text", data.bannerEn, true],
+          ["Pop-Up Text", hasBanner(data) ? data.popupEn : "", true],
           ["CEUs Awarded", data.ceus],
           ["Keywords", data.keywordsEn, true],
           [
@@ -4735,9 +4821,15 @@ export function ArchiveCertificationPage({
   const [confirming, setConfirming] = useState(false);
   // Archived mode's Unarchive: the shared explanation modal, then its confirm.
   const [unarchiving, setUnarchiving] = useState(false);
+  // The Replacement Alert only reaches learners when this Cert is replaced
+  // (archiving alone notifies no one), so it stays shut until a replacement
+  // is picked (PRD-641). Text typed before the picks were cleared is kept in
+  // state, so re-picking brings it back, but it isn't saved or limit-checked
+  // while the field is shut.
+  const alertActive = replacementIds.length > 0;
   // …except while the Replacement Alert runs past its soft character limit,
   // which holds the CTA back (with a tooltip saying why) until it's trimmed.
-  const alertOver = isOver(DESCRIPTION_MAX, alertEn, alertEs);
+  const alertOver = alertActive && isOver(DESCRIPTION_MAX, alertEn, alertEs);
   const hasText = (html: string) => html.replace(/<[^>]*>/g, "").trim() !== "";
   // Changed from what the page opened with (the saved values on an archived
   // Cert, nothing on a fresh one). Cancel asks before throwing it away, and an
@@ -4753,7 +4845,9 @@ export function ArchiveCertificationPage({
     onArchive({
       replacementIds,
       replacementAlert:
-        hasText(alertEn) || hasText(alertEs) ? { en: alertEn, es: alertEs } : undefined,
+        alertActive && (hasText(alertEn) || hasText(alertEs))
+          ? { en: alertEn, es: alertEs }
+          : undefined,
     });
   const replacementLine =
     replacementCerts.length === 0
@@ -4820,17 +4914,20 @@ export function ArchiveCertificationPage({
               <div className="form-group">
                 <label className="form-label">
                   {t("Replacement Alert")}
-                  <LimitError max={DESCRIPTION_MAX} values={[alertEn, alertEs]} />
+                  {alertActive && <LimitError max={DESCRIPTION_MAX} values={[alertEn, alertEs]} />}
                 </label>
                 <RichTextField
                   en={alertEn}
                   es={alertEs}
                   onChangeEn={setAlertEn}
                   onChangeEs={setAlertEs}
-                  maxLength={DESCRIPTION_MAX}
+                  disabled={!alertActive}
+                  placeholderEn={alertActive ? undefined : t("Select a Replacement Certification first")}
+                  placeholderEs={alertActive ? undefined : t("Select a Replacement Certification first")}
+                  maxLength={alertActive ? DESCRIPTION_MAX : undefined}
                 />
                 <p className="form-help">
-                  {t("Shown to enrolled learners only when this Cert is archived. Different from the general Announcement.")}
+                  {t("Shown to enrolled learners when this Certification is replaced, not when it's only archived: archiving alone notifies no one. Left blank, they see: “This course has new lessons. Updating may reset some of your progress, since lessons can be added or removed.” Different from the general Announcement.")}
                 </p>
               </div>
             </div>

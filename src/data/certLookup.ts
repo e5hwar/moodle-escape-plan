@@ -905,7 +905,7 @@ export function fmtDT(ts: number | null): string {
       day: "numeric",
       year: "numeric",
     }) +
-    " · " +
+    ", " +
     d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
   );
 }
@@ -1207,6 +1207,45 @@ export function saveCompletions(data: CertData, cells: CellMap, certs: CertManua
   const changed: CellMap = {};
   for (const [k, c] of Object.entries(cells)) if (c !== data.cells[k]) changed[k] = c;
   completionsStore.set({ cells: changed, certs });
+}
+
+/** Quiz Attempts' Marked Complete rows for the Quizzes an admin completed by
+ *  hand on Manage Completions — read from the live (cross-tab) cells, so
+ *  Mark as Complete adds the row and Mark as Incomplete takes it away. Keyed
+ *  to the LIBRARY Quiz (a certification's clone id carries a `~cert` suffix),
+ *  one row per learner and Quiz, the latest mark winning. */
+export function markedCompleteAttempts(state: CompletionsState = completionsStore.get()): Attempt[] {
+  cachedData ??= buildData();
+  const data = cachedData;
+  const rows = new Map<string, Attempt>();
+  for (const [key, c] of Object.entries(liveCells(data, state))) {
+    if (!c.manual || c.status !== "complete" || !c.completedAt) continue;
+    const cut = key.indexOf("_");
+    const uid = key.slice(0, cut);
+    const task = data.tasksById[key.slice(cut + 1)];
+    const emp = data.employeesById[uid];
+    if (!task || task.type !== "Quiz" || !emp) continue;
+    const taskId = task.id.split("~")[0];
+    const id = `MC-${uid}-${taskId}`;
+    const prev = rows.get(id);
+    if (prev && Date.parse(prev.completedAt!.replace(" · ", ", ")) >= c.completedAt) continue;
+    rows.set(id, {
+      id,
+      taskId,
+      userId: uid,
+      name: emp.name,
+      email: emp.contact,
+      phone: emp.phone,
+      quizName: task.name,
+      attemptNumber: null,
+      status: "Marked Complete",
+      startedAt: null,
+      completedAt: fmtDT(c.completedAt),
+      grade: c.grade,
+      markedBy: c.markedBy ?? ADMIN_ACTOR,
+    });
+  }
+  return [...rows.values()];
 }
 
 /* ──────────────── Proctoring exam ⇄ quiz attempt ────────────────

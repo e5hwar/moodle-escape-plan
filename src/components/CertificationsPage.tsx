@@ -16,7 +16,8 @@ import {
 import { type Award } from "../data/awards";
 import { certIndustryText, industryTagLabels, useLiveIndustries } from "../data/industries";
 import {
-  CertFilters,
+  useCertFilterFields,
+  NO_CERT_FILTERS,
   certMatches,
   setupMatches,
   type CertFilterState,
@@ -41,6 +42,7 @@ import { CopiedToast } from "./CopiedToast";
 import { usePersisted } from "../hooks/usePersisted";
 import { TableCols } from "./TableCols";
 import { TableEmpty } from "./TableEmpty";
+import { AppliedFilters, FilterButton } from "./FilterBar";
 
 const PAGE_SIZE = 50;
 
@@ -358,6 +360,7 @@ export function CertificationsPage({
     tags: [],
     setup: [],
   });
+  const filterFields = useCertFilterFields(filters, setFilters);
 
   /* ── Post-creation setup state (see SETUP_STEPS) ── */
   // "Mark as Done": per Certification, per admin — the one flag that persists.
@@ -862,9 +865,10 @@ export function CertificationsPage({
                       query={query}
                       onCommit={setQuery}
                     />
+                    <FilterButton fields={filterFields} />
                   </div>
 
-                  <CertFilters filters={filters} setFilters={setFilters} />
+                  <AppliedFilters fields={filterFields} onClearAll={() => setFilters(NO_CERT_FILTERS)} />
                 </div>
 
                 <table ref={head.theadRef} className="table table-head">

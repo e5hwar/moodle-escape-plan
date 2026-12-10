@@ -290,7 +290,9 @@ const USER_TYPE_VALUES = ["B2B Only"];
 
 // Per-attempt pricing starts with just the first attempt; "all subsequent
 // attempts" is tracked separately (subsequentPrice) and always sits at the
-// bottom. Admins add Attempt 2, 3, … in between as needed.
+// bottom. Admins may add Attempt 2 in between — capped at 2 numbered attempts
+// (PRD-599: NATE needs Attempt 1, Attempt 2, then one price for the rest).
+const MAX_NUMBERED_ATTEMPT_PRICES = 2;
 const DEFAULT_ATTEMPT_PRICES: AttemptPrice[] = [
   { id: "ap1", attempt: "1", priceIds: newPriceIds() },
 ];
@@ -645,7 +647,7 @@ function seedQuizFields(t: Task): Partial<WizardData> {
   const grading = quizGradingOf(t);
   const SLICE = 40;
   const ids = samplePriceIds(t);
-  const numbered = t.paywallAttempts ?? 1;
+  const numbered = Math.min(t.paywallAttempts ?? 1, MAX_NUMBERED_ATTEMPT_PRICES);
   return {
     gradingModel: t.quizSections?.length ? grading.model : "quiz_level",
     quizPassingPct: String(grading.passPct),
@@ -4406,7 +4408,7 @@ function PaywallStructureField({ data, update }: StepProps) {
           selected={perAttempt}
           onSelect={() => update({ paywallMode: "per_attempt" })}
           title="Different price per attempt"
-          desc="Set the first attempt and all subsequent attempts, and optionally specific attempts in between."
+          desc="Set the first attempt and all subsequent attempts, and optionally the second attempt."
         />
       </div>
     </div>
@@ -4494,7 +4496,8 @@ function PerAttemptPrices({ data, update, flagEmpty }: StepProps & { flagEmpty?:
           onChange: (ids: PriceIds) => update({ subsequentPriceIds: ids }),
         },
       ]}
-      onAdd={addNext}
+      // The Add tile goes once Attempt 2 exists; removing it brings the tile back.
+      onAdd={rows.length < MAX_NUMBERED_ATTEMPT_PRICES ? addNext : undefined}
       flagEmpty={flagEmpty}
     />
   );

@@ -15,7 +15,7 @@ import {
 } from "./questionBank";
 
 /* Only the three types the design names are importable: the others carry
-   authored answer data (scales, file rules) that a flat row can't express. */
+   authored answer data (scales) that a flat row can't express. */
 const IMPORTABLE = ["Multiple Choice", "True/False", "Match the Following"] as const;
 
 /** How many Option / Grade / Match column groups the template carries. */

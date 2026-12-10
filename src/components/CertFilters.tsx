@@ -1,16 +1,12 @@
-import { useDsText } from "../designSystem";
 import { useMemo } from "react";
-import { Dropdown } from "./Dropdown";
 import { FILTER_TIPS } from "../data/filterTips";
 import {
-  PillTrigger,
-  summarize,
-  SectionedMultiSelect,
-  CascadingMultiSelect,
-  CreatedByPill,
+  useCreatedByField,
+  tagFields,
 } from "./Filters";
+import type { FilterField } from "./FilterBar";
 import { industryTagLabels, industryTagOptions, useLiveIndustries } from "../data/industries";
-import { TAG_GROUPS, matchesTagFilter } from "../data/filters";
+import { matchesTagGroups } from "../data/filters";
 import {
   CAREER_STAGES,
   CERT_TYPES,
@@ -92,316 +88,56 @@ export function certMatches(c: Certification, query: string, filters: CertFilter
   if (filters.visibilities.length && !filters.visibilities.includes(c.visibility ?? "Visible")) return false;
   const archived = filters.archived ?? [];
   if (archived.length && !archived.includes(archivedLabel(c))) return false;
-  if (filters.tags.length && !matchesTagFilter(c.tags, filters.tags)) return false;
+  /* Each tag group (Audience, Partnership, Trade) is its own filter: a
+     record must match one picked tag in EVERY group that has a pick. */
+  if (!matchesTagGroups(c.tags, filters.tags)) return false;
   return true;
 }
 
-type Props = {
-  filters: CertFilterState;
-  setFilters: (next: CertFilterState) => void;
-};
+type SetCertFilters = (update: (prev: CertFilterState) => CertFilterState) => void;
 
-export function CertFilters({ filters, setFilters }: Props) {
-  const t = useDsText();
-  // Setup lives under More Filters like Visibility and Tags, so it counts there.
-  const moreCount =
-    filters.visibilities.length +
-    (filters.archived ?? []).length +
-    filters.tags.length +
-    filters.setup.length;
+type ListKey = "industries" | "careerStages" | "types" | "creators" | "visibilities" | "archived" | "setup";
 
-  const hasFilters =
-    filters.industries.length +
-      filters.careerStages.length +
-      filters.types.length +
-      filters.creators.length +
-      filters.setup.length +
-      moreCount >
-    0;
-
-  function clearAll() {
-    setFilters({
-      industries: [],
-      careerStages: [],
-      types: [],
-      creators: [],
-      visibilities: [],
-      archived: [],
-      tags: [],
-      setup: [],
-    });
-  }
-
-  return (
-    <div className="filters">
-      <IndustryPill
-        value={filters.industries}
-        onApply={(v) => setFilters({ ...filters, industries: v })}
-      />
-      <CareerStagePill
-        value={filters.careerStages}
-        onApply={(v) => setFilters({ ...filters, careerStages: v })}
-      />
-      <TypePill
-        value={filters.types}
-        onApply={(v) => setFilters({ ...filters, types: v })}
-      />
-      <CreatedByPill
-        value={filters.creators}
-        onApply={(v) => setFilters({ ...filters, creators: v })}
-      />
-      <MoreFiltersPill
-        visibilities={filters.visibilities}
-        archived={filters.archived ?? []}
-        tags={filters.tags}
-        setup={filters.setup}
-        count={moreCount}
-        onApply={(v) => setFilters({ ...filters, ...v })}
-      />
-      {hasFilters && (
-        <button className="filter-clear-link" onClick={clearAll}>
-{t("Clear Filters")}
-</button>
-      )}
-    </div>
-  );
-}
-
-/* ─────────────────────────────────────────────────────────────── */
-
-/* Industry options come from the live Industries (the Industries page edits
-   them): every Industry followed by its Sub-Industries. Sub-Industries aren't
-   indented — each reads as its own full path ("HVAC › Residential"), so one
-   flat searchable list covers both levels (Figma 774:1243). */
-
-/** Exported for pickers that reuse the Certifications filter row (Add
- *  Triggers / Add Requirement); `tip` swaps in the picker's own hover line. */
-export function IndustryPill({
-  value,
-  onApply,
-  tip = FILTER_TIPS.certifications.industry,
-}: {
-  value: string[];
-  onApply: (v: string[]) => void;
-  tip?: string;
-}) {
-  const t = useDsText();
+/** Every Certification filter, in the Filter menu's order. `omit` drops the
+ *  ones a picker doesn't offer (most have no Setup). */
+export function useCertFilterFields(
+  filters: CertFilterState,
+  setFilters: SetCertFilters,
+  omit: string[] = [],
+): FilterField[] {
   const inds = useLiveIndustries();
-  const INDUSTRY_OPTIONS = useMemo(() => industryTagOptions(inds).map((o) => o.label), [inds]);
-  const summary = summarize(value, INDUSTRY_OPTIONS);
-  return (
-    <Dropdown
-      width={300}
-      trigger={({ open, toggle }) => (
-        <PillTrigger
-          label="Industries"
-          value={summary}
-          open={open}
-          toggle={toggle}
-          onClear={() => onApply([])}
-          tip={tip}
-        />
-      )}
-    >
-      {({ close }) => (
-        <SectionedMultiSelect
-          sections={[{ items: INDUSTRY_OPTIONS }]}
-          value={value}
-          onApply={(v) => {
-            onApply(v);
-            close();
-          }}
-          searchable
-          searchPlaceholder={t("Search Industries/Sub-Industries...")}
-        />
-      )}
-    </Dropdown>
+  const creators = useCreatedByField(filters.creators, (next) =>
+    setFilters((prev) => ({ ...prev, creators: next })),
   );
+  const industryItems = useMemo(() => industryTagOptions(inds).map((o) => o.label), [inds]);
+  const list = (key: ListKey, label: string, items: string[], tip?: string): FilterField => ({
+    key,
+    label,
+    tip,
+    groups: [{ items }],
+    value: filters[key] ?? [],
+    onChange: (next: string[]) => setFilters((prev) => ({ ...prev, [key]: next })),
+  });
+  const fields: FilterField[] = [
+    list("industries", "Industries", industryItems, FILTER_TIPS.certifications.industry),
+    list("careerStages", "Career Stage", [...CAREER_STAGES, NO_CAREER_STAGE], FILTER_TIPS.certifications.careerStage),
+    list("types", "Type", [...CERT_TYPES, NO_TYPE], FILTER_TIPS.certifications.type),
+    creators,
+    list("visibilities", "Visibility", [...CERT_VISIBILITIES], FILTER_TIPS.certifications.visibility),
+    list("archived", "Archived", [...CERT_ARCHIVED_OPTIONS], FILTER_TIPS.certifications.archived),
+    ...tagFields(filters.tags, (update) => setFilters((prev) => ({ ...prev, tags: update(prev.tags) }))),
+    list("setup", "Setup", [...SETUP_FILTER_OPTIONS], FILTER_TIPS.certifications.setup),
+  ];
+  return fields.filter((f) => !omit.includes(f.key));
 }
 
-/** Exported for pickers that reuse the Certifications filter row (Add
- *  Triggers / Add Requirement); `tip` swaps in the picker's own hover line. */
-export function CareerStagePill({
-  value,
-  onApply,
-  tip = FILTER_TIPS.certifications.careerStage,
-}: {
-  value: string[];
-  onApply: (v: string[]) => void;
-  tip?: string;
-}) {
-  const t = useDsText();
-  const all = [...CAREER_STAGES, NO_CAREER_STAGE];
-  const summary = summarize(value, all);
-  return (
-    <Dropdown
-      width={240}
-      trigger={({ open, toggle }) => (
-        <PillTrigger
-          label={t("Career Stage")}
-          value={summary}
-          open={open}
-          toggle={toggle}
-          onClear={() => onApply([])}
-          tip={tip}
-        />
-      )}
-    >
-      {({ close }) => (
-        <SectionedMultiSelect
-          sections={[{ items: [...CAREER_STAGES, NO_CAREER_STAGE] }]}
-          value={value}
-          onApply={(v) => {
-            onApply(v);
-            close();
-          }}
-        />
-      )}
-    </Dropdown>
-  );
-}
-
-/** Exported for pickers that reuse the Certifications filter row (Add
- *  Triggers / Add Requirement); `tip` swaps in the picker's own hover line. */
-export function TypePill({
-  value,
-  onApply,
-  tip = FILTER_TIPS.certifications.type,
-}: {
-  value: string[];
-  onApply: (v: string[]) => void;
-  tip?: string;
-}) {
-  const all = [...CERT_TYPES, NO_TYPE];
-  const summary = summarize(value, all);
-  return (
-    <Dropdown
-      width={240}
-      trigger={({ open, toggle }) => (
-        <PillTrigger
-          label="Type"
-          value={summary}
-          open={open}
-          toggle={toggle}
-          onClear={() => onApply([])}
-          tip={tip}
-        />
-      )}
-    >
-      {({ close }) => (
-        <SectionedMultiSelect
-          sections={[{ items: [...CERT_TYPES, NO_TYPE] }]}
-          value={value}
-          onApply={(v) => {
-            onApply(v);
-            close();
-          }}
-        />
-      )}
-    </Dropdown>
-  );
-}
-
-type MoreFilters = {
-  visibilities: string[];
-  archived: string[];
-  tags: string[];
-  setup: string[];
+export const NO_CERT_FILTERS: CertFilterState = {
+  industries: [],
+  careerStages: [],
+  types: [],
+  creators: [],
+  visibilities: [],
+  archived: [],
+  tags: [],
+  setup: [],
 };
-
-function MoreFiltersPill({
-  visibilities,
-  archived,
-  tags,
-  setup,
-  count,
-  onApply,
-}: MoreFilters & {
-  count: number;
-  onApply: (v: MoreFilters) => void;
-}) {
-  const t = useDsText();
-  const summary = count > 0 ? `${count} Active` : null;
-  return (
-    <Dropdown
-      width={260}
-      trigger={({ open, toggle }) => (
-        <PillTrigger
-          label={t("More Filters")}
-          value={summary}
-          open={open}
-          toggle={toggle}
-          onClear={() => onApply({ visibilities: [], archived: [], tags: [], setup: [] })}
-        />
-      )}
-    >
-      {({ close }) => (
-        <MoreFiltersBody
-          visibilities={visibilities}
-          archived={archived}
-          tags={tags}
-          setup={setup}
-          onApply={(v) => {
-            onApply(v);
-            close();
-          }}
-        />
-      )}
-    </Dropdown>
-  );
-}
-
-/* The Tasks page's cascading More Filters menu. The CEUs and Keyword free-text
-   submenus were removed 2026-09-09 (user request) — the CEUs column and the
-   wizard's keywords field are untouched, only the filters are gone. */
-function MoreFiltersBody({
-  visibilities,
-  archived,
-  tags,
-  setup,
-  onApply,
-}: MoreFilters & { onApply: (v: MoreFilters) => void }) {
-  const value = useMemo(
-    () => ({ visibilities, archived, tags, setup }),
-    [visibilities, archived, tags, setup],
-  );
-
-  return (
-    <CascadingMultiSelect
-      sections={[
-        {
-          key: "visibilities",
-          label: "Visibility",
-          groups: [{ items: [...CERT_VISIBILITIES] }],
-        },
-        // Separate from Visibility: archiving leaves Visible / Hidden as is.
-        {
-          key: "archived",
-          label: "Archived",
-          groups: [{ items: [...CERT_ARCHIVED_OPTIONS] }],
-        },
-        {
-          key: "tags",
-          label: "Audience/B2B Tags",
-          groups: TAG_GROUPS.map((g) => ({ label: g.label, items: [...g.tags] })),
-        },
-        // Post-creation setup — the same option the landing banner's "Show
-        // All N" applies, reachable without the banner.
-        {
-          key: "setup",
-          label: "Setup",
-          groups: [{ items: [...SETUP_FILTER_OPTIONS] }],
-        },
-      ]}
-      value={value}
-      onApply={(v) =>
-        onApply({
-          visibilities: v.visibilities,
-          archived: v.archived ?? [],
-          tags: v.tags,
-          setup: v.setup ?? [],
-        })
-      }
-    />
-  );
-}

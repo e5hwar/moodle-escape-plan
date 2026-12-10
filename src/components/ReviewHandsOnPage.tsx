@@ -1,4 +1,5 @@
 import { useDsText } from "../designSystem";
+import { FILTER_TIPS } from "../data/filterTips";
 import { useEffect, useMemo, useState } from "react";
 import {
   reviewSubmissions as seed,
@@ -15,15 +16,9 @@ import { useLiveTasks } from "../data/tasks";
 import { ReviewSearch } from "./ReviewSearch";
 import { ReviewRunsStrip, ReviewRunCard } from "./ReviewRuns";
 import { ReviewConsole } from "./ReviewConsole";
-import { MultiPill, UsersEditColumns } from "./UsersFilters";
-import {
-  orderedColumns,
-  CreatedByPill,
-  CascadingMultiSelect,
-  PillTrigger,
-} from "./Filters";
-import { Dropdown } from "./Dropdown";
-import { FILTER_TIPS } from "../data/filterTips";
+import { UsersEditColumns } from "./UsersFilters";
+import { orderedColumns, useCreatedByField } from "./Filters";
+import { AppliedFilters, FilterButton, type FilterField } from "./FilterBar";
 import { SortIcon, RowChevronIcon, PagePrevIcon, PageNextIcon } from "./icons";
 import { TableCols } from "./TableCols";
 import { TableEmpty } from "./TableEmpty";
@@ -308,6 +303,18 @@ export function ReviewHandsOnPage({
 
   const certNames = useCertificationOptions();
 
+  /* The Filter bar's fields: the old pills, then what sat under More
+     Filters (User Type, User's Company). */
+  const creatorsField = useCreatedByField(creators, setCreators);
+  const filterFields: FilterField[] = [
+    { key: "statuses", label: "Status", tip: FILTER_TIPS.handsOn.status, groups: [{ items: STATUS_OPTIONS }], value: statuses, onChange: setStatuses },
+    creatorsField,
+    { key: "tasks", label: "Task", tip: FILTER_TIPS.handsOn.task, groups: [{ items: taskNames }], value: tasks, onChange: setTasks },
+    { key: "certs", label: "Parent Certification", tip: FILTER_TIPS.handsOn.parentCertification, groups: [{ items: certNames }], value: certs, onChange: setCerts },
+    { key: "types", label: "User Type", tip: FILTER_TIPS.handsOn.userType, groups: [{ items: ["B2C", "B2B"] }], value: types, onChange: setTypes },
+    { key: "companies", label: "User's Company", tip: FILTER_TIPS.handsOn.userCompany, groups: [{ items: companyNames }], value: companies, onChange: setCompanies },
+  ];
+
   /* ── Review Runs: computed from the full list, not the filtered one — the
      cards describe the whole pending queue whatever the filter row is set
      to. ── */
@@ -477,9 +484,6 @@ export function ReviewHandsOnPage({
     );
   }
 
-  const hasFilters =
-    statuses.length + types.length + creators.length + companies.length + tasks.length + certs.length > 0;
-
   return (
     <div className="main">
       <div className="workspace">
@@ -519,46 +523,10 @@ export function ReviewHandsOnPage({
                   onCommit={setCommittedQuery}
                   secondary
                 />
+                <FilterButton fields={filterFields} />
               </div>
 
-              <div className="filters">
-                <MultiPill label="Status" all={STATUS_OPTIONS} value={statuses} onApply={setStatuses} tip={FILTER_TIPS.handsOn.status} />
-                <CreatedByPill value={creators} onApply={setCreators} />
-                <MultiPill
-                  label="Task"
-                  all={taskNames}
-                  value={tasks}
-                  onApply={setTasks}
-                  searchable
-                  searchPlaceholder={t("Search Tasks...")}
-                  width={300}
-                  tip={FILTER_TIPS.handsOn.task}
-                />
-                <MultiPill
-                  label={t("Parent Certification")}
-                  all={certNames}
-                  value={certs}
-                  onApply={setCerts}
-                  searchable
-                  searchPlaceholder={t("Search Certifications...")}
-                  width={300}
-                  tip={FILTER_TIPS.handsOn.parentCertification}
-                />
-                {/* The lower-traffic filters, same cascading menu the Tasks page
-                    uses for its "More filters" pill. */}
-                <MoreFiltersPill
-                  types={types}
-                  onTypesChange={setTypes}
-                  companies={companies}
-                  onCompaniesChange={setCompanies}
-                  companyNames={companyNames}
-                />
-                {hasFilters && (
-                  <button className="filter-clear-link" onClick={clearFilters}>
-{t("Clear Filters")}
-</button>
-                )}
-              </div>
+              <AppliedFilters fields={filterFields} onClearAll={clearFilters} />
 
               <div className="table-xscroll" style={{ "--table-min": `${tableMin}px` } as React.CSSProperties}>
               <table className="table table-head">
@@ -689,70 +657,6 @@ function RunCards({
 function ColGroup({ cols }: { cols: ColMeta[] }) {
   return (
     <TableCols data={[TASK_WIDTH, ...cols.map((c) => c.width)]} trail={[40]} />
-  );
-}
-
-/** The secondary filters, behind one pill — the cascading menu the Tasks and
- * Question Bank pages use, with a row per filter over a single Apply. */
-function MoreFiltersPill({
-  types,
-  onTypesChange,
-  companies,
-  onCompaniesChange,
-  companyNames,
-}: {
-  types: string[];
-  onTypesChange: (v: string[]) => void;
-  companies: string[];
-  onCompaniesChange: (v: string[]) => void;
-  companyNames: string[];
-}) {
-  const t = useDsText();
-  const count = types.length + companies.length;
-  const value = useMemo(
-    () => ({ types, companies }),
-    [types, companies],
-  );
-
-  return (
-    <Dropdown
-      width={260}
-      // Right-aligned: this pill sits at the end of the row, and the cascading
-      // submenu opens to its right — anchoring left would push it off-page.
-      align="right"
-      trigger={({ open, toggle }) => (
-        <PillTrigger
-          label={t("More Filters")}
-          value={count > 0 ? `${count} Active` : null}
-          open={open}
-          toggle={toggle}
-          onClear={() => {
-            onTypesChange([]);
-            onCompaniesChange([]);
-          }}
-        />
-      )}
-    >
-      {({ close }) => (
-        <CascadingMultiSelect
-          sections={[
-            { key: "types", label: "User Type", groups: [{ items: ["B2C", "B2B"] }] },
-            {
-              key: "companies",
-              label: "User's Company",
-              groups: [{ items: companyNames }],
-              searchPlaceholder: "Search Companies...",
-            },
-          ]}
-          value={value}
-          onApply={(v) => {
-            onTypesChange(v.types ?? []);
-            onCompaniesChange(v.companies ?? []);
-            close();
-          }}
-        />
-      )}
-    </Dropdown>
   );
 }
 

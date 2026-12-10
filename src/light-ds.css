@@ -8392,6 +8392,12 @@
 :where(html[data-ds="light"]) .demo-label {
     color: #5c5c5c
 }
+:where(html[data-ds="light"]) .ctb-add-row.is-disabled,
+:where(html[data-ds="light"]) .ctb-add-row.is-disabled:hover {
+    color: #b0b0b0;
+    background-image: none;
+    background-color: transparent
+}
 
 /* ── hand-written additions (scripts/light-ds/extra.css) ── */
 /* Hand-written additions to the Light Design System (direction 1a) — what the

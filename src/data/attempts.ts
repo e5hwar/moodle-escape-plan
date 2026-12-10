@@ -15,12 +15,16 @@ import { users } from "./users";
 // "In Review" and "Rejected" only occur on a REVIEWED Quiz (see `AttemptReview`):
 // a passing attempt enters In Review until the Exam Reviews team signs off, and
 // is Rejected (with a reason) if that review fails.
+// "Marked Complete" is not an attempt at all: an admin completed the Quiz for
+// the learner by hand (Manage Completions), so the row has no attempt number,
+// start or duration — only when it was marked, by whom, and any grade typed.
 export type AttemptStatus =
   | "In Progress"
   | "Passed"
   | "Failed"
   | "In Review"
-  | "Rejected";
+  | "Rejected"
+  | "Marked Complete";
 
 /** How a Quiz's attempts are checked before they count — the same two kinds
  *  the Exam Reviews console handles (PROCTORED_EXAMS / ID_ONLY_EXAMS in
@@ -60,14 +64,19 @@ export type Attempt = {
   /** The Task's name when the attempt was made — shown only when the Task is
    *  no longer in the library; otherwise the live name is (see `attemptQuizName`). */
   quizName: string;
-  attemptNumber: number;
+  /** Null on a Marked Complete row, which is not an attempt. */
+  attemptNumber: number | null;
   status: AttemptStatus;
-  /** ISO timestamp the attempt was started. */
-  startedAt: string;
-  /** ISO timestamp the attempt was completed, or null while In Progress. */
+  /** When the attempt was started; null on a Marked Complete row. */
+  startedAt: string | null;
+  /** When the attempt was completed (or, Marked Complete, when it was
+   *  marked); null while In Progress. */
   completedAt: string | null;
-  /** Whole-number percentage out of 100, or null while In Progress. */
+  /** Whole-number percentage out of 100, or null while In Progress — and on
+   *  a Marked Complete row whose admin typed no grade. */
   grade: number | null;
+  /** The admin who marked the Quiz complete. Set only on Marked Complete. */
+  markedBy?: string;
   /** A sectioned Quiz's per-Section grades, in Section order — what decides
    *  pass/fail under section-level grading. */
   sectionGrades?: number[];
@@ -131,7 +140,7 @@ function stamp(dayOffset: number, minutes: number): string {
   const m = d.getUTCMinutes();
   const ampm = h >= 12 ? "PM" : "AM";
   h = h % 12 || 12;
-  return `${month} ${day}, ${year} · ${h}:${pad(m)} ${ampm}`;
+  return `${month} ${day}, ${year}, ${h}:${pad(m)} ${ampm}`;
 }
 
 function durationLabel(totalMinutes: number): string {
@@ -240,8 +249,47 @@ function buildSeed(): Attempt[] {
           day += 1 + Math.floor(rng(seed + n * 5) * 6);
         }
       }
+      /* A learner or two the admins completed by hand — none of their own
+         attempts, just the mark (and, now and then, a grade they typed). */
+      const marked = Math.floor(rng(qi * 17 + 4) * 3); // 0–2
+      for (let j = 0; j < marked; j++) {
+        const u = users[(first + (learners + j) * 7) % users.length];
+        const seed = qi * 1000 + 900 + j;
+        out.push({
+          id: `M-${t.id}-${u.id}`,
+          taskId: t.id,
+          userId: u.id,
+          name: u.name,
+          email: u.email,
+          phone: u.phone,
+          quizName: t.name,
+          attemptNumber: null,
+          status: "Marked Complete",
+          startedAt: null,
+          completedAt: stamp(Math.floor(rng(seed + 1) * 120), 60 + Math.floor(rng(seed + 2) * 480)),
+          grade: rng(seed + 3) < 0.5 ? 70 + Math.floor(rng(seed + 4) * 31) : null,
+          markedBy: MARKING_ADMINS[(qi + j) % MARKING_ADMINS.length],
+        });
+      }
     });
   return out;
+}
+
+/** Admins seen marking Quizzes complete in the seed. */
+const MARKING_ADMINS = ["A. Rivera (CS)", "M. Chen (CS)", "J. Okafor (Ops)"];
+
+/** Whether a row is an attempt the learner actually took — every status but
+ *  Marked Complete. Attempt counts, numbering and Who Paid go by this. */
+export function isTakenAttempt<T extends Pick<Attempt, "status" | "attemptNumber" | "startedAt">>(
+  a: T,
+): a is T & { attemptNumber: number; startedAt: string } {
+  return a.status !== "Marked Complete" && a.attemptNumber !== null && a.startedAt !== null;
+}
+
+/** The hover line on a Marked Complete pill: who marked it, and when. */
+export function markedCompleteTip(a: Attempt): string | undefined {
+  if (a.status !== "Marked Complete") return undefined;
+  return `Marked Complete by ${a.markedBy ?? "an admin"} on ${a.completedAt}`;
 }
 
 /** The seed set, as the app opened. */
@@ -307,6 +355,8 @@ export function deleteAttempt(a: Attempt) {
       x.taskId === a.taskId &&
       x.name === a.name &&
       x.userId === a.userId &&
+      x.attemptNumber !== null &&
+      a.attemptNumber !== null &&
       x.attemptNumber > a.attemptNumber
         ? { ...x, attemptNumber: x.attemptNumber - 1 }
         : x,
@@ -338,17 +388,16 @@ export function revokePurchase(purchaseId: string, date: string) {
 
 /** Attempts a user has taken on one Quiz — the grant picker's Attempts column. */
 export function attemptsTaken(s: Store, taskId: string, userId: string): number {
-  return s.attempts.filter((a) => a.taskId === taskId && a.userId === userId).length;
+  return s.attempts.filter((a) => a.taskId === taskId && a.userId === userId && isTakenAttempt(a)).length;
 }
 
 /** Minutes elapsed for an attempt, derived from its start/complete stamps.
  *  Stored alongside so the table can show Duration without re-parsing labels. */
 export function attemptDuration(a: Attempt): string {
-  if (a.status === "In Progress" || !a.completedAt) return "";
+  if (a.status === "In Progress" || !a.completedAt || !a.startedAt) return "";
   const parse = (s: string) => {
-    // "May 3, 2026 · 9:42 AM"
-    const [datePart, timePart] = s.split(" · ");
-    return new Date(`${datePart} ${timePart}`).getTime();
+    // "May 3, 2026, 9:42 AM" (older saved stamps used " · ")
+    return new Date(s.replace(" · ", ", ")).getTime();
   };
   const ms = parse(a.completedAt) - parse(a.startedAt);
   if (Number.isNaN(ms) || ms < 0) return "";
@@ -374,6 +423,7 @@ export const ATTEMPT_STATUSES: AttemptStatus[] = [
   "Failed",
   "In Review",
   "Rejected",
+  "Marked Complete",
 ];
 
 /* ── Certifications ──

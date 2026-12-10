@@ -1,4 +1,5 @@
 import { useDsText, menuGap } from "../designSystem";
+import { FILTER_TIPS } from "../data/filterTips";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useListState, useResetPageOnChange } from "../hooks/useListState";
 import { CopiedToast } from "./CopiedToast";
@@ -27,17 +28,10 @@ import {
   } from "./icons";
 import { PrmModal } from "./PrmModal";
 import { SearchTrailing } from "./SearchPanelParts";
-import { Dropdown } from "./Dropdown";
-import { FILTER_TIPS } from "../data/filterTips";
+import { EditColumnsButton, orderedColumns } from "./Filters";
+import { AppliedFilters, FilterButton, type FilterField } from "./FilterBar";
 import {
-  EditColumnsButton,
-  PillTrigger,
-  SectionedMultiSelect,
-  summarize,
-  orderedColumns,
-} from "./Filters";
-import {
-  DateRangePill,
+  DateRangeButton,
   allTimeDateRange,
   dateRangeIncludes,
   type DateRangeState,
@@ -283,6 +277,25 @@ export function FeedbackFormsPage({
     [forms],
   );
 
+  const filterFields: FilterField[] = [
+    {
+      key: "statuses",
+      label: "Status",
+      tip: FILTER_TIPS.feedbackForms.status,
+      groups: [{ items: STATUS_OPTIONS }],
+      value: filters.statuses,
+      onChange: (v) => setFilters((p) => ({ ...p, statuses: v })),
+    },
+    {
+      key: "creators",
+      label: "Created By",
+      tip: FILTER_TIPS.feedbackForms.createdBy,
+      groups: [{ items: creators }],
+      value: filters.creators,
+      onChange: (v) => setFilters((p) => ({ ...p, creators: v })),
+    },
+  ];
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return forms.filter((f) => {
@@ -393,42 +406,14 @@ export function FeedbackFormsPage({
                   />
                   <SearchTrailing active={!!query} onClear={() => setQuery("")} />
                 </div>
+                <DateRangeButton value={dateRange} onChange={setDateRange} tip={FILTER_TIPS.feedbackForms.dateRange} />
+                <FilterButton fields={filterFields} />
               </div>
 
-              <div className="filters">
-                <MultiPill
-                  label="Status"
-                  options={STATUS_OPTIONS}
-                  value={filters.statuses}
-                  onApply={(v) => setFilters((p) => ({ ...p, statuses: v }))}
-                  tip={FILTER_TIPS.feedbackForms.status}
-                />
-                <MultiPill
-                  label={t("Created By")}
-                  options={creators}
-                  value={filters.creators}
-                  onApply={(v) => setFilters((p) => ({ ...p, creators: v }))}
-                  tip={FILTER_TIPS.feedbackForms.createdBy}
-                />
-                {filters.statuses.length + filters.creators.length > 0 && (
-                  <button
-                    className="filter-clear-link"
-                    onClick={() => setFilters({ statuses: [], creators: [] })}
-                  >
-                    {t("Clear Filters")}
-                  </button>
-                )}
-                {/* Date Range holds the row's right edge and always has a
-                    value — it scopes the Responses count, so Clear Filters
-                    leaves it alone. */}
-                <span className="filters-end">
-                  <DateRangePill
-                    value={dateRange}
-                    onChange={setDateRange}
-                    tip={FILTER_TIPS.feedbackForms.dateRange}
-                  />
-                </span>
-              </div>
+              {/* The Date Range always has a value — it scopes the
+                  Responses count, never hides a form — so Clear filters
+                  leaves it alone. */}
+              <AppliedFilters fields={filterFields} onClearAll={() => setFilters({ statuses: [], creators: [] })} />
 
               <div className="co-table-row">
                 <div className="co-table-col">
@@ -544,50 +529,6 @@ export function FeedbackFormsPage({
 
       {toast && <CopiedToast label={toast} onDone={onToastDone} />}
     </div>
-  );
-}
-
-/* Status / Created By filter pills — the shared pill + multi-select body every
-   other list page uses. */
-function MultiPill({
-  label,
-  options,
-  value,
-  onApply,
-  tip,
-}: {
-  label: string;
-  options: string[];
-  value: string[];
-  onApply: (v: string[]) => void;
-  /** Hover line saying what this filter does — see `PillTrigger`. */
-  tip?: string;
-}) {
-  return (
-    <Dropdown
-      width={240}
-      trigger={({ open, toggle }) => (
-        <PillTrigger
-          label={label}
-          value={summarize(value, options)}
-          open={open}
-          toggle={toggle}
-          onClear={() => onApply([])}
-          tip={tip}
-        />
-      )}
-    >
-      {({ close }) => (
-        <SectionedMultiSelect
-          sections={[{ items: options }]}
-          value={value}
-          onApply={(v) => {
-            onApply(v);
-            close();
-          }}
-        />
-      )}
-    </Dropdown>
   );
 }
 

@@ -956,6 +956,18 @@ export const MenuProgressIcon = () => (
   </svg>
 );
 
+/* Certificate card ("Icon Library" 7:1179, the sidebar's Certifications
+   glyph) — "Manage Progress for Certification" and each Certification row of
+   its picker (PRD-674). */
+export const MenuCertIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.33333" strokeLinecap="square">
+    <g transform="translate(0.667 2)">
+      <path d="M3.33333 6H6M3.33333 8.66667H11.3333M8.66667 0.666667H11.3333V4.33333L10 3.33333L8.66667 4.33333V0.666667Z" />
+      <path d="M14 0.666667V11.3333H0.666667V0.666667H14Z" />
+    </g>
+  </svg>
+);
+
 /* Bank building — View User's Company. */
 export const MenuBankIcon = () => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.33333" strokeLinecap="square">
@@ -1467,5 +1479,54 @@ export const AlertCircleFilledIcon = () => (
 export const UserFilledIcon = () => (
   <svg viewBox="0 0 47 47" fill="currentColor" aria-hidden="true">
     <path d="M13.708 13.7091C13.708 11.1122 14.7396 8.62164 16.5759 6.78535C18.4122 4.94905 20.9027 3.91743 23.4996 3.91743C26.0965 3.91743 28.5871 4.94905 30.4234 6.78535C32.2597 8.62164 33.2913 11.1122 33.2913 13.7091C33.2913 16.306 32.2597 18.7966 30.4234 20.6329C28.5871 22.4691 26.0965 23.5008 23.4996 23.5008C20.9027 23.5008 18.4122 22.4691 16.5759 20.6329C14.7396 18.7966 13.708 16.306 13.708 13.7091ZM6.85379 37.2091C6.85379 34.6122 7.8854 32.1216 9.7217 30.2853C11.558 28.4491 14.0485 27.4174 16.6455 27.4174H30.3538C31.6397 27.4174 32.9129 27.6707 34.1009 28.1628C35.2889 28.6549 36.3683 29.3761 37.2775 30.2853C38.1868 31.1946 38.908 32.274 39.4001 33.462C39.8922 34.65 40.1455 35.9232 40.1455 37.2091V41.1258H6.85379V37.2091Z" />
+  </svg>
+);
+
+/* ── Filter bar (2026-12-10) ── 16px stroked glyphs in the Menu icon style
+   (1.33 stroke, square caps) for the Filter menu's field rows and its nav. */
+export const FilterChartIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.33333" strokeLinecap="square">
+    <path d="M2 2V14H14M4.667 10L7.333 7.333L9.333 9.333L13.333 5.333" />
+  </svg>
+);
+export const FilterBookIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.33333" strokeLinecap="square">
+    <path d="M8 4C6.667 3.111 4.667 2.667 2 2.667V12.667C4.667 12.667 6.667 13.111 8 14M8 4C9.333 3.111 11.333 2.667 14 2.667V12.667C11.333 12.667 9.333 13.111 8 14M8 4V14M10.333 6H12M10.333 8.667H12" />
+  </svg>
+);
+export const FilterFileIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.33333" strokeLinecap="square">
+    <path d="M9.333 1.333H3.333V14.667H12.667V4.667L9.333 1.333ZM9.333 1.333V4.667H12.667M5.333 8.667H10.667M5.333 11.333H10.667" />
+  </svg>
+);
+export const FilterCheckCircleIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.33333" strokeLinecap="square">
+    <path d="M14.667 8C14.667 11.682 11.682 14.667 8 14.667C4.318 14.667 1.333 11.682 1.333 8C1.333 4.318 4.318 1.333 8 1.333C11.682 1.333 14.667 4.318 14.667 8Z" />
+    <path d="M5.333 8L7.333 10L10.667 6" />
+  </svg>
+);
+export const FilterChevronRightIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.33333" strokeLinecap="square">
+    <path d="M6.333 11.333L9.667 8L6.333 4.667" />
+  </svg>
+);
+export const FilterChevronLeftIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.33333" strokeLinecap="square">
+    <path d="M9.667 11.333L6.333 8L9.667 4.667" />
+  </svg>
+);
+export const FilterChevronDownIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.33333" strokeLinecap="square">
+    <path d="M4.667 6.333L8 9.667L11.333 6.333" />
+  </svg>
+);
+export const FilterPlusIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.33333" strokeLinecap="square">
+    <path d="M8 3.333V12.667M3.333 8H12.667" />
+  </svg>
+);
+export const FilterCloseIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.16667" strokeLinecap="square">
+    <path d="M10.5 3.5L3.5 10.5M3.5 3.5L10.5 10.5" />
   </svg>
 );

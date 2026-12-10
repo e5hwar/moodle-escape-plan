@@ -47,8 +47,6 @@ function answerText(q: Question, a?: ResponseAnswer): string {
       return a.scaleValue === undefined ? "" : String(a.scaleValue);
     case "Short answer":
       return a.text ? `"${a.text}"` : "";
-    case "File upload":
-      return (a.files ?? []).map((f) => `${f.name} (${f.sizeMb} MB)`).join(" · ");
   }
 }
 

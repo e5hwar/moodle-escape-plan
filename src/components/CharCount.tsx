@@ -10,9 +10,21 @@ import { SUGGESTED_WARNING, isOver, limitMessage, limitState, suggestedFor } fro
    at the same time and the page names the limit in the label row. A limit is
    SOFT — typing past it is allowed, which is what makes those states
    reachable. */
-export function CharCount({ value, max, warn: warns = true }: { value: string; max: number; warn?: boolean }) {
+export function CharCount({
+  value,
+  max,
+  warn: warns = true,
+  suggested,
+}: {
+  value: string;
+  max: number;
+  warn?: boolean;
+  /** An explicit suggested length, for a field that opts into the warning
+   *  tier itself (a rich-text field's `suggestedLength`). Wins over `warn`. */
+  suggested?: number;
+}) {
   const left = max - value.length;
-  const warn = warns ? suggestedFor(max) : undefined;
+  const warn = suggested ?? (warns ? suggestedFor(max) : undefined);
   const tone =
     left < 0 ? " is-over" : warn !== undefined && value.length > warn ? " is-warn" : "";
   return <span className={`lang-field-count${tone}`}>{left}</span>;
@@ -25,7 +37,7 @@ export function CharCount({ value, max, warn: warns = true }: { value: string; m
    "cannot be left empty" message — the two never show together, an empty
    value being under any limit.
 
-   Rich-text fields never warn: pass `warn={false}`, or — for a label over a
+   Rich-text fields never warn (except Announcement Banner Text): pass `warn={false}`, or — for a label over a
    mix (Match pairs: rich-text question, plain answer) — the rich-text values
    as `quietValues`, which count toward the hard limit only. */
 export function LimitError({

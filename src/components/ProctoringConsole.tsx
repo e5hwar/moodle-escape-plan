@@ -9,7 +9,7 @@ import { ZoomableIdCard, type IdCardData } from "./IdCard";
 import { PrmModal } from "./PrmModal";
 import { LimitError } from "./CharCount";
 import { LimitedInput } from "./LimitedInput";
-import { DESCRIPTION_MAX, NAME_MAX, isOver, limitLabel } from "../data/fieldLimits";
+import { DESCRIPTION_MAX, NAME_MAX, isOver } from "../data/fieldLimits";
 import { UserDetailsHover } from "./UserDetailsHover";
 import { FullscreenViewer } from "./FullscreenViewer";
 
@@ -82,7 +82,6 @@ export function ProctoringConsole({
   onAccept,
   onReject,
   onRequestId,
-  onUpdateName,
   onRenameUser,
   hidePendingCount = false,
 }: {
@@ -102,8 +101,6 @@ export function ProctoringConsole({
   onAccept: () => void;
   onReject: (details?: RejectDetails) => void;
   onRequestId: () => void;
-  /** The Name Mismatch banner's commit — resolves the mismatch. */
-  onUpdateName: (name: string) => void;
   /** A plain rename from the candidate's user-details card. */
   onRenameUser?: (userId: string, name: string) => void;
   /** Drop the "· n Pending" count — on a queue where every row awaits the
@@ -118,20 +115,11 @@ export function ProctoringConsole({
   /* The ID card's full-view overlay owns the keyboard while it's open — it has
      its own Escape handler, so this page must not also act on the same event. */
   const [idFullView, setIdFullView] = useState(false);
-  /* The footage rail's Flagged filter. It's a view filter, not a count — the
-     FLAGGED stat stays the true total either way — and it is kept across queue
-     navigation so a reviewer scanning flags can keep going. */
-  const [flaggedOnly, setFlaggedOnly] = useState(false);
-  /* The Name Mismatch card's pending name. It lives here, not in the card, so
-     it survives nothing but this submission — `approve` writes it, and moving
-     to another candidate re-seeds it from that candidate's name. */
-  const [nameDraft, setNameDraft] = useState(submission.candidateName);
-  useEffect(() => setNameDraft(submission.candidateName), [submission.id, submission.candidateName]);
   /* Supporting images for a rejection, picked straight off the footage grid.
      They live here, not in the reject modal, so a reviewer can tick frames
      while they scan the footage and find the modal's required field already
-     satisfied. Indexes are into `submission.frames`, so the Flagged filter
-     doesn't disturb them; they clear with the candidate. */
+     satisfied. Indexes are into `submission.frames`; they clear with the
+     candidate. */
   const [pickedFrames, setPickedFrames] = useState<Set<number>>(new Set());
   useEffect(() => setPickedFrames(new Set()), [submission.id]);
   const toggleFrame = (i: number) =>
@@ -162,19 +150,6 @@ export function ProctoringConsole({
     if (hasNext) gotoIndex(index + 1);
   }
 
-  /* Approving is what saves the name — the Name Mismatch card promises exactly
-     that, and it's the only commit point: skipping, rejecting or walking away
-     leaves the candidate's name alone. The name is written FIRST so the
-     submission is accepted under the name the reviewer settled on. */
-  /* The name field's soft limit — Approve (button and A) waits while the
-     draft runs past it. */
-  const nameOver = isOver(NAME_MAX, nameDraft);
-  function approve() {
-    if (nameOver) return;
-    const next = nameDraft.trim();
-    if (next && next !== submission.candidateName) onUpdateName(next);
-    onAccept();
-  }
 
   /* Footage follows the EXAM, not the queue the submission currently sits in —
      a proctored exam whose ID needs re-sending still has its recording. */
@@ -185,19 +160,6 @@ export function ProctoringConsole({
   /** This row's document is a re-upload — the rail says so beside the title. */
   const isReupload = submission.kind === "id-reupload";
   const idVerified = hasFootage && !!submission.idPreviouslyVerified;
-  const flaggedFrames = submission.frames.filter((f) => !!f.flag);
-  /* `flaggedOnly` survives queue navigation, but the control that clears it
-     only exists while something is flagged — so on a candidate with a clean
-     recording the filter simply doesn't apply. */
-  const showFlaggedOnly = flaggedOnly && flaggedFrames.length > 0;
-  /* The three AI CONFIDENCE bands the rail is designed against (Figma 308:2208
-     90+ green / 999:1113 80-90 amber / 999:1168 under 80 red). */
-  const confidenceClass =
-    submission.idConfidence >= 90
-      ? "is-strong"
-      : submission.idConfidence >= 80
-      ? "is-ok"
-      : "is-weak";
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (idFullView) return; // the ID full-view overlay handles its own keys
@@ -214,7 +176,7 @@ export function ProctoringConsole({
       else if (e.key === "ArrowRight" && hasNext) gotoIndex(index + 1);
       /* The footer's keycaps (Figma 445:878). Reject keeps R (it matches the red
          button) and Request ID Re-Upload takes I. */
-      else if ((e.key === "a" || e.key === "A") && !nameOver) setConfirmKind("accept");
+      else if (e.key === "a" || e.key === "A") setConfirmKind("accept");
       // No Reject button on ID-only submissions, so no R either.
       else if ((e.key === "r" || e.key === "R") && hasFootage) setConfirmKind("reject");
       else if ((e.key === "i" || e.key === "I") && !idAlreadyRequested) setConfirmKind("request");
@@ -224,7 +186,7 @@ export function ProctoringConsole({
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [zoom, confirmKind, idFullView, index, hasPrev, hasNext, hasFootage, idAlreadyRequested, queue, submission.id, nameOver, onExit]);
+  }, [zoom, confirmKind, idFullView, index, hasPrev, hasNext, hasFootage, idAlreadyRequested, queue, submission.id, onExit]);
 
   return (
     <div className="main">
@@ -307,7 +269,7 @@ export function ProctoringConsole({
             <div className="rvc-stagecol prc-stagecol">
               {/* Already accepted on an earlier submission? The rail says so
                   itself (Figma 1006:1348): a Verified pill beside the title and
-                  the approval date in place of the AI read, since there is
+                  the approval date in place of the document type, since there is
                   nothing left for the reviewer to judge here. Proctored exams
                   only — on an ID-only submission the ID check IS the review. */}
               <ReviewSection
@@ -326,69 +288,46 @@ export function ProctoringConsole({
                       tone="is-muted"
                     />
                   ) : (
-                    <>
-                      <RailStat
-                        label={t("AI Confidence")}
-                        value={`${submission.idConfidence}%`}
-                        tone={confidenceClass}
-                        info
-                      />
-                      <RailStat label={t("Identified Document")} value={submission.idType} />
-                    </>
+                    /* No AI Confidence (PRD-657, 2026-12-09): the AI
+                       elements were cut for launch — the reviewer judges the
+                       ID themselves. */
+                    <RailStat label={t("Identified Document")} value={submission.idType} />
                   )
                 }
               >
-                {/* Card on the left, the name-mismatch prompt beside it on the
-                    right. Shared card: hover magnifies, click opens full view,
-                    and it rotates — the same component the Name Change Requests
-                    page uses. The card is capped at its natural width so the
-                    magnifier panel has room to open over the column beside it. */}
+                {/* Shared card: hover magnifies, click opens full view, and it
+                    rotates — the same component the Name Change Requests page
+                    uses. The card is capped at its natural width so the
+                    magnifier panel has room to open beside it. No Name Mismatch
+                    card: it was driven by the AI name read, cut for launch
+                    (PRD-657). A wrong name is fixed from the hover card. */}
                 <div className="prc-idrow">
                   <div className="prc-idcard">
                     <ZoomableIdCard data={idCardOf(submission)} onFullViewChange={setIdFullView} hideTools />
                   </div>
-                  <NameMismatchBanner
-                    submission={submission}
-                    draft={nameDraft}
-                    onDraftChange={setNameDraft}
-                  />
                 </div>
               </ReviewSection>
 
               {/* ID reviews and reupload requests are ID-only — no proctoring
-                  footage was captured. The rail's three stats (Total Frames /
-                  Flagged / Reason) were replaced by ONE control (Figma
-                  1000:1184 applied / 1070:1299 idle): a checkbox that narrows
-                  the wall to the flagged frames. With nothing flagged there is
-                  nothing to narrow to, so the rail is the title alone
-                  (1003:1266). */}
+                  footage was captured. The rail is the title alone (1003:1266):
+                  automatic flags, and the Flagged Images filter with them, were
+                  cut for launch (PRD-657) — the reviewer sees every frame. */}
               {hasFootage && (
                 <ReviewSection
                   title={t("Proctoring Footage")}
                   info={FOOTAGE_TIP}
                   bodyClass="prc-section-body--footage"
-                  stats={
-                    flaggedFrames.length > 0 ? (
-                      <FlaggedFilter
-                        count={flaggedFrames.length}
-                        on={showFlaggedOnly}
-                        onToggle={() => setFlaggedOnly((v) => !v)}
-                      />
-                    ) : undefined
-                  }
                 >
                   <div className="pr-frame-grid">
-                    {submission.frames.map((f, i) =>
-                      showFlaggedOnly && !f.flag ? null : (
-                        <FrameCell
-                          key={i}
-                          frame={f}
-                          onZoom={() => setZoom(<ZoomedFrame frame={f} />)}
-                          checked={pickedFrames.has(i)}
-                          onToggle={() => toggleFrame(i)}
-                        />
-                      ),
-                    )}
+                    {submission.frames.map((f, i) => (
+                      <FrameCell
+                        key={i}
+                        frame={f}
+                        onZoom={() => setZoom(<ZoomedFrame frame={f} />)}
+                        checked={pickedFrames.has(i)}
+                        onToggle={() => toggleFrame(i)}
+                      />
+                    ))}
                   </div>
                 </ReviewSection>
               )}
@@ -450,8 +389,6 @@ export function ProctoringConsole({
               <button
                 className="btn-publish btn-publish--go"
                 onClick={() => setConfirmKind("accept")}
-                disabled={nameOver}
-                title={nameOver ? limitLabel("Name on SkillCat Profile", NAME_MAX) : undefined}
               >
                 Approve
                 <span className="cta-kbd">A</span>
@@ -485,7 +422,7 @@ export function ProctoringConsole({
           onCancel={() => setConfirmKind(null)}
           onConfirm={() => {
             setConfirmKind(null);
-            if (confirmKind === "accept") approve();
+            if (confirmKind === "accept") onAccept();
             else if (confirmKind === "reject") onReject();
             else onRequestId();
           }}
@@ -789,8 +726,9 @@ function RejectModal({
 }
 
 /** A webcam frame on the footage grid. The tile zooms; the corner checkbox
- *  picks the frame as supporting evidence for a rejection (Figma 1054:1055
- *  flagged / 1054:1067 clean). Picking lives here rather than in the reject
+ *  picks the frame as supporting evidence for a rejection (Figma 1054:1067).
+ *  No flag tag or red tint — automatic flags were cut (PRD-657). Picking
+ *  lives here rather than in the reject
  *  modal — this is where the frames are large enough to judge. */
 function FrameCell({
   frame,
@@ -803,21 +741,17 @@ function FrameCell({
   checked: boolean;
   onToggle: () => void;
 }) {
-  const flagged = !!frame.flag;
   return (
     <div
-      className={`pr-frame ${flagged ? "is-flagged" : ""} pr-frame--${frame.tone}`}
+      className={`pr-frame pr-frame--${frame.tone}`}
       onClick={onZoom}
       role="button"
       tabIndex={0}
       aria-label="Zoom webcam frame"
     >
       <div className="pr-frame-img" aria-hidden>
-        <FrameAvatar tone={frame.tone} flagged={flagged} />
+        <FrameAvatar tone={frame.tone} flagged={false} />
       </div>
-      {flagged && (
-        <span className="pr-frame-tag">{frame.flag}</span>
-      )}
       {/* Shown in both states — the tile has to read as selectable before
           anything has been picked. The tile's own click zooms, so the box takes
           the click for itself; otherwise picking a frame would fling the viewer
@@ -826,7 +760,7 @@ function FrameCell({
         className="pr-frame-check pr-frame-check--btn"
         role="checkbox"
         aria-checked={checked}
-        aria-label={`${FRAME_PICK_TIP}${frame.flag ? ` — ${frame.flag}` : ""}`}
+        aria-label={FRAME_PICK_TIP}
         data-tip={FRAME_PICK_TIP}
         /* Above the box, so the card sits in the gutter over the row above
            instead of covering the frame it describes. */
@@ -845,7 +779,7 @@ function FrameCell({
 function ZoomedFrame({ frame }: { frame: WebcamFrame }) {
   return (
     <div className="pr-zoom-frame">
-      <FrameAvatar tone={frame.tone} flagged={!!frame.flag} />
+      <FrameAvatar tone={frame.tone} flagged={false} />
     </div>
   );
 }
@@ -888,92 +822,25 @@ function ImageZoomOverlay({
    Sections do not collapse — the old chevron was deliberately removed and both
    are always open. */
 
-/** The caveat carried by the (i) on any AI-derived stat. */
-const AI_CAVEAT =
-  "Generated by AI to speed up review. It can make mistakes. The final decision is yours";
-
-/** 9.167px "info" circle from the header asset (Figma 999:1103), centred in its
- *  10px box. Square caps and a 0.833 stroke — not the project's round-capped
- *  icons. */
-const AiAssistIcon = () => (
-  <svg width="9.16667" height="9.16667" viewBox="0 0 9.16667 9.16667" fill="none" aria-hidden="true">
-    <path
-      d="M0.416667 4.58333C0.416667 2.28208 2.28208 0.416667 4.58333 0.416667C6.88458 0.416667 8.75 2.28208 8.75 4.58333C8.75 6.88458 6.88458 8.75 4.58333 8.75C2.28208 8.75 0.416667 6.88458 0.416667 4.58333Z"
-      stroke="currentColor"
-      strokeWidth="0.833333"
-      strokeLinecap="square"
-    />
-    <path
-      d="M4.58333 6.45833V4.16667M4.58333 2.70833H4.58167V2.70667H4.58333V2.70833Z"
-      stroke="currentColor"
-      strokeWidth="0.833333"
-      strokeLinecap="square"
-    />
-  </svg>
-);
-
 /** One stat block on a rail — a small uppercase label over its value. `tone`
  *  colours the value (is-strong / is-ok / is-weak / is-bad / is-muted). Only
- *  the ID rail has stats now; the footage rail's filterable Flagged stat was
- *  replaced by FlaggedFilter, and the dotted-underline/clear-glyph machinery
- *  went with it. */
+ *  the ID rail has stats now. */
 function RailStat({
   label,
   value,
   tone = "",
-  info = false,
 }: {
   label: string;
   value: ReactNode;
   tone?: string;
-  /** Adds the (i) after the label — this number came from the AI. */
-  info?: boolean;
 }) {
   const t = useDsText();
   return (
     <span className="prc-stat">
       <span className="prc-stat-head">
         <span className="prc-stat-label">{t(label)}</span>
-        {info && (
-          <span className="prc-stat-info" data-tip={AI_CAVEAT} aria-label={AI_CAVEAT} role="img">
-            <AiAssistIcon />
-          </span>
-        )}
       </span>
       <span className={`prc-stat-value ${tone}`}>{value}</span>
-    </span>
-  );
-}
-
-/** The footage rail's only control (Figma 1000:1184 applied / 1070:1299 idle):
- *  a FILTER eyebrow over a checkbox + "Flagged Images (N)". It replaced the
- *  Total Frames / Flagged / Reason stats — the count now rides on the label,
- *  and the reason is already written on each flagged tile. */
-function FlaggedFilter({
-  count,
-  on,
-  onToggle,
-}: {
-  count: number;
-  on: boolean;
-  onToggle: () => void;
-}) {
-  const t = useDsText();
-  const tip = on ? "Show all frames" : "Show only the flagged frames";
-  return (
-    <span className="prc-stat prc-stat--pick">
-      <span className="prc-stat-label">Filter</span>
-      <button
-        type="button"
-        className="prc-pick-btn"
-        role="checkbox"
-        aria-checked={on}
-        onClick={onToggle}
-        data-tip={tip}
-      >
-        <PrmCheck on={on} />
-        <span className="prc-stat-value">{t("Flagged Images (")}{count})</span>
-      </button>
     </span>
   );
 }
@@ -1187,75 +1054,6 @@ function IntegrityNoteBanner({
         )
       }
     />
-  );
-}
-
-/** Name Mismatch card (Figma 308:2299). The reviewer sets the name to keep in an
- *  editable field seeded with the SkillCat name; the detected name sits below
- *  with a "Use This" link that fills the field with it.
- *
- *  Nothing here saves on its own — the card says so itself ("Saved when you
- *  approve the review"). It holds a DRAFT the console owns and writes only when
- *  the review is approved, so the card stays put while the reviewer works and
- *  an abandoned review leaves the name untouched. */
-function NameMismatchBanner({
-  submission,
-  draft,
-  onDraftChange,
-}: {
-  submission: Submission;
-  draft: string;
-  onDraftChange: (name: string) => void;
-}) {
-  const t = useDsText();
-  if (!submission.idDetectedName || submission.idDetectedName === submission.candidateName) {
-    return null;
-  }
-
-  return (
-    <div className="prc-mismatch">
-      {/* Copy verbatim from Figma 308:2299 (re-cut 2026-10-02): the save note
-          is the subtext now, so the card has no closing line. */}
-      <div className="prc-mismatch-head">
-        <div className="prc-mismatch-title">{t("Names Don\u2019t Match - Set The Name To Keep")}</div>
-        <p className="prc-mismatch-sub">
-          Type to correct the name. Saved when you approve the review.
-        </p>
-      </div>
-
-      <div className="prc-mismatch-field">
-        <label className="form-label" htmlFor="prc-name">
-          {t("Name on SkillCat Profile")}<span className="req">*</span>
-          <LimitError max={NAME_MAX} values={[draft]} />
-        </label>
-        <LimitedInput
-          max={NAME_MAX}
-          id="prc-name"
-          className="form-input"
-          value={draft}
-          onChange={(e) => onDraftChange(e.target.value)}
-          /* Enter must not submit anything — the name rides along with Approve.
-             Swallowing it also keeps the console's A/R/I shortcuts out of the
-             way while the field has focus. */
-          onKeyDown={(e) => {
-            if (e.key === "Enter") e.preventDefault();
-          }}
-        />
-        {/* The detected name reads as a sentence with the adopt link inside it,
-            not as a boxed row (Figma 1014:1447). */}
-        <p className="prc-mismatch-detected">
-          <span>ID reads {submission.idDetectedName} ·</span>
-          {/* Fills the field only — like typing it. The save still waits for
-              Approve, so the reviewer can change their mind. */}
-          <button
-            className="prc-mismatch-use"
-            onClick={() => onDraftChange(submission.idDetectedName!)}
-          >
-            {t("Use This")}
-          </button>
-        </p>
-      </div>
-    </div>
   );
 }
 

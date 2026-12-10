@@ -32635,3 +32635,12 @@ button.rr-card.rr-card--add:hover {
 .demo-seg .seg-btn {
   text-align: left;
 }
+
+/* A Lesson at its 10-Task cap (PRD-612): the add row goes #404040 like the
+   capped Condition Set / Content Links add rows, with no hover. */
+.ctb-add-row.is-disabled,
+.ctb-add-row.is-disabled:hover {
+  color: #404040;
+  background: transparent;
+  cursor: not-allowed;
+}
