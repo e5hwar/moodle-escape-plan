@@ -864,6 +864,7 @@ function ScholarshipModal({
         description="Choose who gets the scholarship. Only B2C users without a subscription or an active scholarship are listed."
         candidates={candidates}
         single
+        b2cUnpaidOnly
         value={selectedId ? [selectedId] : []}
         onCancel={() => setPicking(false)}
         onConfirm={([id]) => {

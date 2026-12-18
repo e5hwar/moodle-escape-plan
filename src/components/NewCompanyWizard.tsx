@@ -39,9 +39,11 @@ import {
 } from "../data/companies";
 import { COUNTRIES } from "../data/countries";
 import { NoteCard } from "./NoteCard";
+import { SelectUsersModal } from "./SelectUsersModal";
+import { patchUser, useUser } from "../data/users";
 import { lookupZip } from "../data/zipcodes";
 import { zipFormatError, zipRequired } from "../data/postalCodes";
-import { CheckIcon, CopyIcon, DropdownCaretIcon, TreeAddIcon, RemoveRowIcon } from "./icons";
+import { CheckIcon, CopyIcon, DropdownCaretIcon, TreeAddIcon, RemoveRowIcon, RowExternalLinkIcon } from "./icons";
 import { ConfirmCard, type ConfirmField } from "./ConfirmCard";
 import { MultiSelectTags } from "./MultiSelectTags";
 import { DropdownSearch } from "./SearchPanelParts";
@@ -303,6 +305,29 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
   const [contactName, setContactName] = useState(editCompany?.contactName ?? "");
   const [email, setEmail] = useState(editCompany?.email ?? "");
   const [phone, setPhone] = useState(editCompany?.phone ?? "");
+  /* Admin Account can name an existing SkillCat user (a self-learner) instead
+     of inviting a new one (Claude Design "Admin Selection UI Options" 1d).
+     Their name and email are copied in and locked while picked. */
+  const [adminUserId, setAdminUserId] = useState<string | null>(null);
+  const adminUser = useUser(adminUserId);
+  const [showAdminPicker, setShowAdminPicker] = useState(false);
+  function pickAdmin(ids: string[]) {
+    setShowAdminPicker(false);
+    const id = ids[0];
+    if (!id) return;
+    setAdminUserId(id);
+  }
+  function clearAdmin() {
+    setAdminUserId(null);
+    setContactName("");
+    setEmail("");
+  }
+  // The picked user's profile is the source: name and email follow it.
+  useEffect(() => {
+    if (!adminUser) return;
+    setContactName(adminUser.name);
+    setEmail(adminUser.email);
+  }, [adminUser]);
   // Both fields are multi-select in the form AND multi-value on the record, so
   // they round-trip as lists — no comma-joining on the way in or out.
   const [industries, setIndustries] = useState<string[]>(editCompany?.industry ?? []);
@@ -410,6 +435,7 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
     contactName: contactName.trim(),
     email: email.trim(),
     phone: phone.trim(),
+    adminUserId,
   });
   const initialAdminRef = useRef<string | null>(null);
   if (initialAdminRef.current === null) initialAdminRef.current = adminStateKey;
@@ -441,6 +467,14 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
   // arriving on Free Access or an expired trial has no billed seat count yet,
   // so converting it to a Subscription has to set one here.
   const seatsLocked = isEdit && !!editCompany && !reactivating && planFor(editCompany) === "subscription";
+  /* Stripe fixes a customer's currency at its first subscription, so a company
+     that has had one keeps it — reactivating a Cancelled company included
+     (PRD-718). Only a company that has never been billed (Free Trial, Free
+     Access) picks a currency when it converts. */
+  const currencyLocked =
+    isEdit && !!editBilling &&
+    (editBilling.status === "Active" || editBilling.status === "Pending Payment Setup" ||
+      isOverdueStatus(editBilling.status) || editBilling.status === "Cancelled");
   const currentPlanKind: Plan | null = editCompany ? planFor(editCompany) : null;
   const currentAccessEnd =
     currentPlanKind === "complimentary" && editCompany ? editCompany.freeAccessEndDate ?? "" : null;
@@ -826,6 +860,7 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
         : undefined,
       contactName: contactName.trim() || undefined,
       phone: phone.trim() || undefined,
+      existingAdminId: adminUser?.id,
       status: plan === "free-trial"
         ? "Free Trial"
         : plan === "complimentary"
@@ -875,6 +910,15 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
       void writeClipboard(company.paymentLink!).then((ok) => setLinkAutoCopied(ok));
     }
     onCreate?.(company);
+    // A picked self-learner joins the new company as its Admin.
+    if (company.existingAdminId) {
+      patchUser(company.existingAdminId, {
+        userType: "B2B",
+        companyName: company.name,
+        role: "Admin",
+        subscriptionStatus: "Company Plan",
+      });
+    }
     // Only an auto-pay subscription has something left to hand over (its Stripe
     // link). Invoicing, trials and free access go straight back to the list.
     if (autoPay) {
@@ -1009,6 +1053,7 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
                   name={name} setName={setName}
                   companySize={companySize} setCompanySize={setCompanySize}
                   website={website} setWebsite={setWebsite}
+                  phone={phone} setPhone={setPhone}
                   websiteMissing={websiteMissing} websiteError={websiteError}
                   taxStatus={taxStatus} setTaxStatus={setTaxStatus}
                   assignedCsm={assignedCsm} setAssignedCsm={setAssignedCsm}
@@ -1029,7 +1074,9 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
                 <StepAdminAccount
                   contactName={contactName} setContactName={setContactName}
                   email={email} setEmail={setEmail}
-                  phone={phone} setPhone={setPhone}
+                  adminUser={adminUser}
+                  onSelectUser={() => setShowAdminPicker(true)}
+                  onClearUser={clearAdmin}
                   holderMissing={holderMissing} emailMissing={emailMissing} touch={touch}
                 />
               ) : (
@@ -1052,6 +1099,7 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
                   automaticLocked={automaticLocked}
                   freeAccessEndDate={freeAccessEndDate} setFreeAccessEndDate={setFreeAccessEndDate}
                   seatsLocked={seatsLocked}
+                  currencyLocked={currencyLocked}
                   manageMode={subscriptionOnly}
                   trialDays={trialDays}
                   hideSummary
@@ -1151,6 +1199,20 @@ export function NewCompanyWizard({ onClose, onCreate, onCreated, editCompany, on
             setShowSaveConfirm(false);
             handleCreate();
           }}
+        />
+      )}
+
+      {showAdminPicker && (
+        <SelectUsersModal
+          value={adminUserId ? [adminUserId] : []}
+          max={1}
+          title="Select User"
+          description="The selected user becomes the company's first Admin. Users who are already in a company can't be selected."
+          ineligible={(u) =>
+            u.company ? `Already in ${u.company}` : !u.email ? "No email on file for Stripe billing" : undefined
+          }
+          onCancel={() => setShowAdminPicker(false)}
+          onConfirm={pickAdmin}
         />
       )}
 
@@ -1393,9 +1455,14 @@ function computeChange(cur: CurrentSub, tgt: Target): ChangePreview {
   if (!billingChanged && paymentChanged) {
     chargeReason = "Only how invoices are collected changes. Nothing is prorated or charged now.";
   } else if (immediate) {
-    chargeNow = Math.max(0, newMonthly - oldTotalInTgt) * frac;
+    // The increase is prorated in the CURRENT cycle's units: `frac` is the share
+    // of that cycle left, so on an annual plan it applies to a year's worth of
+    // the increase, not a month's (PRD-729 — was charging 1/12 of the amount).
+    const cycleMonths = cur.cycle === "Annual" ? 12 : 1;
+    const increasePerCycle = Math.max(0, newMonthly - oldTotalInTgt) * cycleMonths;
+    chargeNow = increasePerCycle * frac;
     if (chargeNow > 0.005) {
-      chargeReason = `+${money(newMonthly - oldTotalInTgt, newSym)} / mo · prorated for the ${daysLeft} of ${cycleDays} days left in this cycle.`;
+      chargeReason = `+${money(increasePerCycle, newSym)} / ${cycleMonths === 12 ? "yr" : "mo"} · prorated for the ${daysLeft} of ${cycleDays} days left in this cycle.`;
     } else {
       // Applies now but there is nothing to prorate: equal total, currency
       // redenomination, or a cycle switch that does not raise the recurring total.
@@ -1976,6 +2043,7 @@ function Step1Details({
   name, setName,
   companySize, setCompanySize,
   website, setWebsite,
+  phone, setPhone,
   websiteMissing = false,
   websiteError = null,
   taxStatus, setTaxStatus,
@@ -1994,6 +2062,8 @@ function Step1Details({
   tradeOptions, partnershipOptions,
   onNavigateToProductConfig,
 }: {
+  /** The company's own number — not the Admin's (PRD-717). */
+  phone: string; setPhone: (v: string) => void;
   /** Product Config's Trade and Partnership lists (live). */
   tradeOptions: string[];
   partnershipOptions: string[];
@@ -2107,6 +2177,11 @@ function Step1Details({
           value={website}
           onChange={(e) => setWebsite(e.target.value)}
         />
+      </div>
+
+      <div className="form-group">
+        <label className="form-label">{t("Phone Number")}</label>
+        <PhoneField phone={phone} setPhone={setPhone} />
       </div>
 
       <div className="form-group" onBlur={leave(() => touch("zip"))}>
@@ -2308,22 +2383,69 @@ function StepAdminAccount({
   touch,
   contactName, setContactName,
   email, setEmail,
-  phone, setPhone,
+  adminUser,
+  onSelectUser,
+  onClearUser,
 }: {
   holderMissing?: boolean;
   emailMissing?: boolean;
   touch: (key: string) => void;
   contactName: string; setContactName: (v: string) => void;
   email: string; setEmail: (v: string) => void;
-  phone: string; setPhone: (v: string) => void;
+  /** The existing user picked as Admin, if any — locks the fields below. */
+  adminUser?: { id: string; name: string };
+  onSelectUser: () => void;
+  onClearUser: () => void;
 }) {
   const t = useDsText();
+  const openProfile = (id: string) =>
+    window.open(
+      `${window.location.origin}${window.location.pathname}?profile=${encodeURIComponent(id)}`,
+      "_blank",
+      "noopener",
+    );
   return (
     <>
       <h1 className="tasks-title">{t("Admin Account")}</h1>
       <p className="tasks-subtitle wizard-desc">
         {t("The primary contact and first Admin account for the company.")}
       </p>
+
+      {/* No banner icon (Eshwar → Priyansh, 2026-11-28). */}
+      {!adminUser && (
+        <NoteCard
+          className="admin-existing-note"
+          title="Already a SkillCat User?"
+          body={t("Select an existing user as the Admin instead of creating a new account.")}
+          action={
+            <button type="button" className="cta-quiet" onClick={onSelectUser}>
+              {t("Select User")}
+            </button>
+          }
+        />
+      )}
+
+      <div className={adminUser ? "admin-lock" : undefined}>
+      <LockedField
+        locked={!!adminUser}
+        title="Existing User Selected"
+        sub={adminUser ? `Name and Email come from ${adminUser.name}'s profile and can't be edited here.` : ""}
+        action={adminUser && (
+          <span className="admin-existing-actions">
+            <button
+              type="button"
+              className="note-card-icon-btn"
+              data-tip="Open full profile in a new tab"
+              aria-label="Open full profile in a new tab"
+              onClick={() => openProfile(adminUser.id)}
+            >
+              <RowExternalLinkIcon />
+            </button>
+            <button type="button" className="cta-quiet" onClick={onSelectUser}>{t("Change User")}</button>
+            <button type="button" className="cta-quiet" onClick={onClearUser}>{t("Remove")}</button>
+          </span>
+        )}
+      >
 
       <div className="form-group" onBlur={leave(() => touch("holder"))}>
         <label className="form-label">
@@ -2344,7 +2466,7 @@ function StepAdminAccount({
         />
       </div>
 
-      <div className="form-group" onBlur={leave(() => touch("email"))}>
+      <div className="form-group" style={{ marginBottom: 0 }} onBlur={leave(() => touch("email"))}>
         <label className="form-label">
           Email<span className="req">*</span>
           {emailMissing && <span className="form-label-error">{t("Email cannot be left empty")}</span>}
@@ -2361,10 +2483,7 @@ function StepAdminAccount({
           {t("Becomes the Stripe billing email and the company's first Admin account.")}
         </p>
       </div>
-
-      <div className="form-group" style={{ marginBottom: 0 }}>
-        <label className="form-label">{t("Phone Number")}</label>
-        <PhoneField phone={phone} setPhone={setPhone} />
+      </LockedField>
       </div>
     </>
   );
@@ -2393,6 +2512,7 @@ function Step2Plan({
   automaticLocked = false,
   freeAccessEndDate, setFreeAccessEndDate,
   seatsLocked = false,
+  currencyLocked = false,
   hideSummary = false,
   manageMode = false,
   trialDays,
@@ -2419,6 +2539,7 @@ function Step2Plan({
   automaticLocked?: boolean;
   freeAccessEndDate: string; setFreeAccessEndDate: (v: string) => void;
   seatsLocked?: boolean;
+  currencyLocked?: boolean;
   hideSummary?: boolean;
   /** Manage Subscription: this step IS the page, so it heads itself. */
   manageMode?: boolean;
@@ -2539,6 +2660,7 @@ function Step2Plan({
               missing={priceMissing}
               currency={currency}
               setCurrency={setCurrency}
+              currencyLocked={currencyLocked}
               priceStr={priceStr}
               setPriceStr={setPriceStr}
               savedPrices={savedPrices}
@@ -2640,10 +2762,13 @@ function Step2Plan({
 function PerSeatPriceField({
   missing = false,
   currency, setCurrency,
+  currencyLocked = false,
   priceStr, setPriceStr,
   savedPrices, onCreatePrice,
   sym, tier, billingCycle, noteRate, noteSym,
 }: {
+  /** The company has had a subscription, so Stripe keeps its currency. */
+  currencyLocked?: boolean;
   /** Empty after a touch — the shell's red edge without the not-saved rule. */
   missing?: boolean;
   currency: Currency;
@@ -2717,6 +2842,7 @@ function PerSeatPriceField({
               className="cw-price-cur"
               aria-haspopup="listbox"
               aria-expanded={open}
+              disabled={currencyLocked}
               onClick={toggle}
             >
               <span className="cw-price-cur-code">{currency}</span>
@@ -2796,6 +2922,7 @@ function PerSeatPriceField({
           button stays disabled via `priceValid`. */}
       <p className="form-help">
         Default for {tier} {cycleWord(billingCycle)} is {noteSym}{noteRate} / seat / {unitWordLong}.
+        {currencyLocked && " Currency can't be changed once a company has had a subscription."}
       </p>
     </div>
   );
@@ -2875,6 +3002,7 @@ function CompanyReviewCards({
     ["Company Name", company.name],
     ["Company Size", company.companySize],
     ["Website", company.website],
+    ["Phone Number", company.phone],
     ["Address", company.address, true],
     ["Tax Behaviour", company.taxStatus],
     ["Trade", company.industry.join(", ")],
@@ -2894,7 +3022,6 @@ function CompanyReviewCards({
       <ConfirmCard title={t("Account Holder")} fillBlanks onEdit={edit(1)} columns={columns} rows={[
         ["Company Admin", company.contactName],
         ["Email", company.email],
-        ["Phone Number", company.phone],
       ]} />
 
       <ConfirmCard title="Subscription" onEdit={edit(2)} columns={columns} rows={[

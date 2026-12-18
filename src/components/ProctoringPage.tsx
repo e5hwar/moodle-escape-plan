@@ -261,12 +261,11 @@ export function ProctoringPage({
     { key: "quizzes", label: "Quiz", tip: FILTER_TIPS.examReviews.quiz, groups: [{ items: examNames }], value: examFilter, onChange: setExamFilter },
   ];
 
-  /* All Time IS the Submission Date filter's empty state, so Clear filters
-     puts the range back to it along with the Review Type and Quiz. */
+  /* The toolbar Date Range is never reset by Clear Filters (0.3 Filters):
+     only Review Type and Quiz clear. */
   function clearFilters() {
     setReviewTypeFilter([]);
     setExamFilter([]);
-    setDateRange(allTimeDateRange());
   }
 
   /** Push a run to the front of Recent (a repeat just moves it up); cleared
@@ -581,8 +580,8 @@ export function ProctoringPage({
                   onCommit={setQuery}
                   secondary
                 />
-                {/* The range decides whether a row is listed; All Time (unset)
-                    narrows nothing, and Clear filters puts it back there. */}
+                {/* The range decides whether a row is listed; All Time narrows
+                    nothing. Clear filters leaves it alone (0.3 Filters). */}
                 <DateRangeButton label={t("Submission Date")} value={dateRange} onChange={setDateRange} tip={FILTER_TIPS.examReviews.dateRange} />
                 <FilterButton fields={filterFields} />
               </div>

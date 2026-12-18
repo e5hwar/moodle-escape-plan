@@ -40,6 +40,7 @@ export function SelectField<T extends string>({
   panelClass,
   onOpenChange,
   emptyText,
+  emptyHint,
   footer,
 }: {
   value: T | "";
@@ -93,6 +94,9 @@ export function SelectField<T extends string>({
   /** The muted row shown when there are no options at all (a search that
    *  matches nothing still says "No matches for …"). */
   emptyText?: string;
+  /** The grey line under `emptyText` — what to do about having no options.
+   *  A search that matches nothing keeps "Try a different search." */
+  emptyHint?: string;
   /** A band under the list, past a hairline — the "Add New …" row of Figma
    *  620:1446 (`.ss-menu-foot`). Gets the menu's `close`. */
   footer?: (close: () => void) => ReactNode;
@@ -168,6 +172,7 @@ export function SelectField<T extends string>({
             optionSearchText={optionSearchText}
             maxVisibleOptions={maxVisibleOptions}
             emptyText={emptyText}
+            emptyHint={emptyHint}
             footer={footer}
             // Hand the keyboard back to the trigger, the way a native select does.
             close={() => {
@@ -194,6 +199,7 @@ function SelectMenu<T extends string>({
   optionSearchText,
   maxVisibleOptions,
   emptyText,
+  emptyHint,
   footer,
 }: {
   value: T | "";
@@ -201,6 +207,7 @@ function SelectMenu<T extends string>({
   onChange: (v: T) => void;
   close: () => void;
   emptyText?: string;
+  emptyHint?: string;
   footer?: (close: () => void) => ReactNode;
   searchPlaceholder?: string;
   optionDetail?: (option: T) => ReactNode;
@@ -216,13 +223,16 @@ function SelectMenu<T extends string>({
   const listRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState("");
+  // No options, nothing to search: an empty menu drops its search header and
+  // shows only the empty row (Change Account Holder, PRD-720).
+  const search = options.length > 0 ? searchPlaceholder : undefined;
   // Keyboard/hover cursor. It stays at -1 until the pointer or a key moves it:
   // the menu's rest state (Figma 591:1382) fills no row and marks the current
   // value with weight alone.
   const [active, setActive] = useState(-1);
 
   const q = query.trim().toLowerCase();
-  const shown = searchPlaceholder
+  const shown = search
     ? options.filter((o) =>
         `${o} ${optionSearchText?.(o) ?? ""}`.toLowerCase().includes(q),
       )
@@ -261,17 +271,17 @@ function SelectMenu<T extends string>({
       move(e.key === "ArrowDown" ? 1 : -1);
     } else if (e.key === "Home" || e.key === "End") {
       // Home/End move the caret while typing in the search box.
-      if (searchPlaceholder) return;
+      if (search) return;
       e.preventDefault();
       const next = e.key === "Home" ? 0 : shown.length - 1;
       setActive(next);
       rowAt(listRef.current, next)?.scrollIntoView({ block: "nearest" });
-    } else if (e.key === "Enter" || (e.key === " " && !searchPlaceholder)) {
+    } else if (e.key === "Enter" || (e.key === " " && !search)) {
       e.preventDefault();
       if (active >= 0 && shown[active] != null) {
         onChange(shown[active]);
         close();
-      } else if (!searchPlaceholder) {
+      } else if (!search) {
         close();
       }
     } else if (e.key === "Escape" || e.key === "Tab") {
@@ -305,8 +315,8 @@ function SelectMenu<T extends string>({
       role="listbox"
       style={maxHeight ? { maxHeight } : undefined}
       ref={listRef}
-      tabIndex={searchPlaceholder ? undefined : -1}
-      onKeyDown={searchPlaceholder ? undefined : onKeyDown}
+      tabIndex={search ? undefined : -1}
+      onKeyDown={search ? undefined : onKeyDown}
     >
       {shown.map((opt, i) => {
         const detail = optionDetail?.(opt);
@@ -352,7 +362,11 @@ function SelectMenu<T extends string>({
         <div className="ms-menu-empty">
           <span className="ms-menu-empty-title">{query.trim() ? `No matches for “${query.trim()}”` : emptyText ?? "No matches"}</span>
           {/* Menu · Show empty (17779:4049) hint — SkillCat DS only (hidden in index.css). */}
-          {query.trim() && <span className="ms-menu-empty-hint">Try a different search.</span>}
+          {query.trim() ? (
+            <span className="ms-menu-empty-hint">Try a different search.</span>
+          ) : (
+            emptyHint && <span className="ms-menu-empty-hint">{emptyHint}</span>
+          )}
         </div>
       )}
     </div>
@@ -360,10 +374,10 @@ function SelectMenu<T extends string>({
 
   return (
     <>
-      {searchPlaceholder && (
+      {search && (
         <DropdownSearch
           inputRef={searchRef}
-          placeholder={searchPlaceholder}
+          placeholder={search}
           value={query}
           onChange={(v: string) => {
             setQuery(v);

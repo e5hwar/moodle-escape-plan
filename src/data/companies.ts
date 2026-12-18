@@ -135,6 +135,9 @@ export type Company = {
    *  opposed to a trial / grant / cancelled account that moved there. Only
    *  these can be deleted — see canDeleteCompany. */
   createdPending?: boolean;
+  /** The Account Holder was an existing SkillCat user picked on Admin Account
+   *  (their Users id), not a new invite — so they are Active from the start. */
+  existingAdminId?: string;
   /** Has been on a paid Subscription at some point, so it has Stripe invoices,
    *  whatever its status now — set when a subscribed account moves onto Free
    *  Access, a reactivation or the like. See hasSubscriptionHistory. */
@@ -848,6 +851,34 @@ export const companies: Company[] = [
     status: "Cancelled",
     // A billing boundary — everyone bills on the 1st (Section 21.5).
     cancelsOn: "Mar 1, 2026",
+  },
+  /* PRD-720 — an Active company with no one to hand the account to: its other
+     two employees are Invited and Deactivated, so Change Account Holder opens
+     on "No Other Active Employees". The roster is fixed, not derived. */
+  {
+    id: "CO-030",
+    name: "Lone Pine Electric",
+    email: "owner@lonepineelectric.com",
+    tier: "Essentials",
+    seats: 5,
+    seatsUsed: 3,
+    industry: [],
+    partnership: [],
+    address: "120 E Main St, Bozeman, Montana, 59715, United States",
+    addressParts: {
+      country: "United States",
+      line1: "120 E Main St",
+      city: "Bozeman",
+      pin: "59715",
+      state: "Montana",
+    },
+    contactName: "Dale Hendricks",
+    status: "Active",
+    roster: [
+      { id: "U-90300", name: "Dale Hendricks", email: "owner@lonepineelectric.com", role: "Account Holder", region: "Headquarters", seat: "Assigned", status: "Active", lastActive: "3d ago" },
+      { id: "U-90301", name: "Kyle Brandt", email: "kyle.brandt@lonepineelectric.com", role: "Employee", region: "Headquarters", seat: "Assigned", status: "Invited", lastActive: "—" },
+      { id: "U-90302", name: "Rosa Iturbe", email: "rosa.iturbe@lonepineelectric.com", role: "Employee", region: "Headquarters", seat: "Assigned", status: "Deactivated", lastActive: "61d ago" },
+    ],
   },
   {
     // Free Access grant that has run past its end date — demonstrates the
@@ -1749,7 +1780,7 @@ export function getCompanyUsers(c: Company): CompanyUser[] {
     const ln = LAST[(h + i * 7) % LAST.length];
     const role: CompanyRole =
       i === 0 ? "Account Holder" : i <= 2 && count > 3 ? (i === 1 ? "Admin" : "Manager") : "Employee";
-    const status: CompanyUser["status"] = i === 0 ? (brandNew ? "Invited" : "Active") : (h + i) % 9 === 0 ? "Invited" : (h + i) % 13 === 0 ? "Deactivated" : "Active";
+    const status: CompanyUser["status"] = i === 0 ? (brandNew && !c.existingAdminId ? "Invited" : "Active") : (h + i) % 9 === 0 ? "Invited" : (h + i) % 13 === 0 ? "Deactivated" : "Active";
     users.push({
       id: companyUserId(c, i),
       // The holder is the person the record names, when it names one.

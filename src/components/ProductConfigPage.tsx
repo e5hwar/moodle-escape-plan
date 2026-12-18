@@ -2000,6 +2000,10 @@ export function ProductConfigPage({
     | null
   >(null);
   const onTemplatesTab = tab === "award-templates";
+  const onPermissionsTab = tab === "permissions";
+  /* Permissions' Add Admins picker — opened by the header CTA (or C, which
+     the tab wires itself). */
+  const [addingAdmins, setAddingAdmins] = useState(false);
   /* Award Templates' own delete confirm and row menu report up, so C
      stands down while one is open — on top of the hook's own overlay check. */
   const [templatesModalOpen, setTemplatesModalOpen] = useState(false);
@@ -2043,6 +2047,15 @@ export function ProductConfigPage({
             <div>
               <h1 className="tasks-title">{t("Product Config")}</h1>
             </div>
+            {onPermissionsTab && (
+              <div className="tasks-header-actions">
+                <button className="new-task" onClick={() => setAddingAdmins(true)}>
+                  <AddIcon />
+                  {t("Add Admins")}
+                  <span className="cta-kbd">C</span>
+                </button>
+              </div>
+            )}
             {onTemplatesTab && (
               <div className="tasks-header-actions">
                 <button className="new-task" onClick={() => setTemplateWizard({ kind: "new" })}>
@@ -2081,11 +2094,12 @@ export function ProductConfigPage({
               }}
               onModalChange={setTemplatesModalOpen}
             />
+          ) : onPermissionsTab ? (
+            /* A record list too: the Tasks-page table shell, not the form body. */
+            <PermissionsSection adding={addingAdmins} onAddingChange={setAddingAdmins} />
           ) : (
             <div className="pc-body" key={tab}>
-              {tab === "permissions" ? (
-                <PermissionsSection />
-              ) : (
+              {(
                 <div className="wizard-fields">
                   {tab === "general" && (
                     <>

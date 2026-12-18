@@ -15,7 +15,7 @@ import { PrmModal } from "./PrmModal";
 import { CopiedToast } from "./CopiedToast";
 import { FullscreenViewer } from "./FullscreenViewer";
 import { SearchTrailing } from "./SearchPanelParts";
-import { SearchIcon, AddIcon, RowKebabIcon, RowDragIcon, RowEditIcon, RowDeleteIcon, RowEyeIcon, RowEyeOffIcon, MenuPreviewIcon, InfoIcon14, ChevronDownSquareIcon } from "./icons";
+import { SearchIcon, AddIcon, RowKebabIcon, RowDragIcon, RowEditIcon, RowDeleteIcon, RowEyeOffIcon, MenuPreviewIcon, InfoIcon14, ChevronDownSquareIcon } from "./icons";
 import spotlightHomePreview from "../assets/spotlight-home-preview.png";
 import { formatShortDate } from "../formatDate";
 import { useCreateShortcut } from "../hooks/useCreateShortcut";
@@ -154,10 +154,6 @@ export function SpotlightsPage({
   const [creating, setCreating] = useState(false);
   // Set alongside `creating` when the page was opened from a row's Edit action.
   const [editing, setEditing] = useState<Spotlight | null>(null);
-  /* The same editor, opened from an archived row's "Enable": the Spotlight's
-     end date has been and gone, so the field starts blank and a date has to be
-     picked before it can go back into the queue. */
-  const [enabling, setEnabling] = useState(false);
   const [previewing, setPreviewing] = useState<Spotlight | null>(null);
   const [showArchived, setShowArchived] = useListState("spotlight:show-past", false);
   /* Success toast (the shared CopiedToast chrome, as on Companies / Users) for
@@ -226,7 +222,6 @@ export function SpotlightsPage({
 
   function openCreate() {
     setEditing(null);
-    setEnabling(false);
     setCreating(true);
   }
 
@@ -239,7 +234,6 @@ export function SpotlightsPage({
   function cancelCreate() {
     setCreating(false);
     setEditing(null);
-    setEnabling(false);
   }
 
   /* The live queue (Active + In-Review, in order) the wizard's Queue Position
@@ -252,8 +246,8 @@ export function SpotlightsPage({
     [committed, editing],
   );
   /* Where that step starts the Spotlight: an edit at its current slot, a new
-     or re-enabled one at the end of the queue. */
-  const wizardStart = editing && !enabling
+     one at the end of the queue. */
+  const wizardStart = editing
     ? Math.max(0, committed.filter(isLive).findIndex((s) => s.id === editing.id))
     : wizardQueue.length;
 
@@ -278,7 +272,7 @@ export function SpotlightsPage({
     };
 
     // Editing writes the draft back over the existing row: its id, submitter
-    // and (unless re-enabled) status are unchanged; its slot is the step 2 pick.
+    // and status are unchanged; its slot is the step 2 pick.
     if (editing) {
       const rewrite = (s: Spotlight): Spotlight => ({
         ...s,
@@ -297,25 +291,12 @@ export function SpotlightsPage({
 
       const target = committed.find((s) => s.id === editing.id);
       if (target) {
-        /* Enabling puts an archived Spotlight — Ended or Rejected — back in
-           the queue as Active, with its new end date and queue slot, and
-           starts a new run (the 6-month cap counts from today). Everyone in
-           the prototype can approve, so it needs no second sign-off. */
-        const updated: Spotlight = enabling
-          ? {
-              ...rewrite(target),
-              status: "approved",
-              disabled: undefined,
-              createdAt: spotlightToday(),
-            }
-          : rewrite(target);
-        commit(updated);
-        flash(enabling ? "Spotlight Enabled" : "Spotlight Updated");
+        commit(rewrite(target));
+        flash("Spotlight Updated");
       }
 
       setCreating(false);
       setEditing(null);
-      setEnabling(false);
       return;
     }
 
@@ -366,14 +347,6 @@ export function SpotlightsPage({
       { ...item, endDate: spotlightToday(), disabled: true },
     ]);
     flash("Spotlight Disabled");
-  }
-
-  /* Enable — opens the editor on an archived Spotlight with its (spent) end
-     date cleared. Nothing changes until that editor is saved. */
-  function enable(item: Spotlight) {
-    setEditing(item);
-    setEnabling(true);
-    setCreating(true);
   }
 
   // Rejecting archives the Spotlight: it moves to the end of the list so the
@@ -489,7 +462,6 @@ export function SpotlightsPage({
         onClose={cancelCreate}
         onSubmit={handleSubmit}
         editing={editing ?? undefined}
-        enabling={enabling}
         queue={wizardQueue}
         startPosition={wizardStart}
       />
@@ -648,10 +620,8 @@ export function SpotlightsPage({
           onClose={() => setMenu(null)}
           onEdit={() => {
             setEditing(menu.item);
-            setEnabling(false);
             setCreating(true);
           }}
-          onEnable={() => enable(menu.item)}
           onPreview={() => setPreviewing(menu.item)}
           onDisable={() => setConfirming({ kind: "disable", item: menu.item })}
           onDelete={() => setConfirming({ kind: "delete", item: menu.item })}
@@ -691,8 +661,8 @@ export function SpotlightsPage({
 
 /* The confirm behind Approve / Reject / Disable / Delete — the shared confirm
    shell (Figma 483:588), one copy driven by `kind`. Reject and Delete take the
-   red CTA; Approve and Disable do not, because neither loses anything (a
-   disabled Spotlight is one Enable away from being live again). */
+   red CTA; so does Disable, since Ended Spotlights are read-only (PRD-716)
+   and a disabled one can't be switched back on. Approve does not. */
 function ConfirmActionModal({
   kind,
   item,
@@ -724,8 +694,8 @@ function ConfirmActionModal({
       title: "Reject Spotlight",
       body: (
         <>
-          “{name}” never goes live. It leaves the queue and moves to the archive,
-          where it can still be previewed or deleted.
+          “{name}” never goes live. It leaves the queue and moves to Past
+          Spotlights, where it can only be previewed.
         </>
       ),
       cta: "Reject",
@@ -735,11 +705,12 @@ function ConfirmActionModal({
       title: "Disable Spotlight",
       body: (
         <>
-          “{name}” comes off the Home Screen now and moves to the archive. To put
-          it back, Enable it from there with a new end date.
+          “{name}” comes off the Home Screen now and moves to Past Spotlights.
+          It can't be switched back on; to run it again, create a new Spotlight.
         </>
       ),
       cta: "Disable",
+      danger: true,
     },
     delete: {
       title: "Delete Spotlight",
@@ -931,10 +902,8 @@ function SpotlightInfoTip() {
      Active    Edit · Preview · Disable   — live, so it can be pulled down but
                                             not deleted out from under users
      In-Review Edit · Preview · Delete    — nothing has shipped yet
-     Archived  Enable · Preview · Delete  — done; Enable is the way back, and
-                                            it reopens the editor for a new
-                                            end date rather than editing in
-                                            place (the old one has expired)
+     Archived  Preview                    — Ended and Rejected are read-only
+                                            (PRD-716): no Enable, no Delete
 
    Fixed-positioned so it escapes the table's scroll container. */
 
@@ -943,7 +912,6 @@ function SpotlightActionsMenu({
   status,
   onClose,
   onEdit,
-  onEnable,
   onPreview,
   onDisable,
   onDelete,
@@ -952,13 +920,12 @@ function SpotlightActionsMenu({
   status: DisplayStatus;
   onClose: () => void;
   onEdit: () => void;
-  onEnable: () => void;
   onPreview: () => void;
   onDisable: () => void;
   onDelete: () => void;
 }) {
   // Ended and Rejected are the two archived states — both sit behind the
-  // table's "Show Past Spotlights" row, and both offer Enable.
+  // table's "Show Past Spotlights" row, and both are read-only.
   const archived = status === "ended" || status === "rejected";
   const ref = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
@@ -1010,20 +977,7 @@ function SpotlightActionsMenu({
       }}
       onClick={(e) => e.stopPropagation()}
     >
-      {archived ? (
-        <button
-          className="u-menu-item"
-          onClick={() => {
-            onEnable();
-            onClose();
-          }}
-        >
-          <span className="u-menu-item-icon">
-            <RowEyeIcon />
-          </span>
-          Enable
-        </button>
-      ) : (
+      {!archived && (
         <button
           className="u-menu-item"
           onClick={() => {
@@ -1062,7 +1016,7 @@ function SpotlightActionsMenu({
           </span>
           Disable
         </button>
-      ) : (
+      ) : archived ? null : (
         <button
           className="u-menu-item u-menu-item--danger"
           onClick={() => {

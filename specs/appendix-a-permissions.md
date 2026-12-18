@@ -121,8 +121,9 @@
 | Name | Subtext (Displayed in the UI) | Details |
 |---|---|---|
 | View Spotlights | See Spotlights and their queue. | *Spotlight* appears in the sidebar with its *In-Review* count. |
-| Create & Edit Spotlights | Create and edit Spotlights, and re-enable ended ones. | Covers the *Create/Edit* page, and *Enable* on an *Ended* or *Rejected* *Spotlight*. |
-| Approve Spotlights | Approve, reject, reorder and disable Spotlights. | *Approve*, *Reject*, reordering the *Active* queue, and *Disable*. |
+| Create & Edit Own Spotlights | Create Spotlights and edit your own before they go live. | *Create Spotlight*, and the *Create/Edit* page for the *SkillCat Admin*'s own *In-Review* *Spotlights*. |
+| Edit Any Spotlight | Edit anyone's Spotlights before they go live. | The *Create/Edit* page for any *In-Review* *Spotlight*. |
+| Approve Spotlights | Make Spotlights live, take them down, reorder and edit live ones. | *Approve* (own *Spotlights* included), *Reject*, *Disable*, reordering the *Active* queue, and the *Create/Edit* page for *Active* *Spotlights*. An edit to an *Active* *Spotlight* stays live. |
 
 ## A.13 Product Config
 

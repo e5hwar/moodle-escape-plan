@@ -78,6 +78,8 @@ function compare(a: PickRow, b: PickRow, key: SortKey): number {
 
 export function SelectUsersModal({
   value,
+  max = MAX_PICKED,
+  title = "Select Users",
   description = "You can select both users here. The one which is kept and removed can be swapped later.",
   ineligible,
   b2cOnly = false,
@@ -87,6 +89,10 @@ export function SelectUsersModal({
   /** Account ids already on the fields, keep first — the modal opens pre-ticked
    *  and preserves that order. */
   value: string[];
+  /** How many accounts can be ticked: two for Merge and Transfer (the
+   *  default), one for New Company's Admin. */
+  max?: number;
+  title?: string;
   /** The line under the title — each flow says what its two ticks mean. */
   description?: string;
   /** Returns why an account can't be picked in this flow (Transfer
@@ -114,7 +120,7 @@ export function SelectUsersModal({
   const [subs, setSubs] = useState<string[]>([]);
   const [companies, setCompanies] = useState<string[]>([]);
   const [roles, setRoles] = useState<string[]>([]);
-  const [picked, setPicked] = useState<string[]>(value.slice(0, MAX_PICKED));
+  const [picked, setPicked] = useState<string[]>(value.slice(0, max));
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({
     key: "name",
@@ -184,7 +190,7 @@ export function SelectUsersModal({
   const start = (visiblePage - 1) * PAGE_SIZE;
   const rows = sorted.slice(start, start + PAGE_SIZE);
 
-  const full = picked.length >= MAX_PICKED;
+  const full = picked.length >= max;
 
   /** Order is meaning here: picked[0] is kept, picked[1] is deleted. Ticking a
    *  third account is refused rather than silently evicting one of the two. */
@@ -192,7 +198,9 @@ export function SelectUsersModal({
     if (ineligible?.(u)) return;
     setPicked((p) => {
       if (p.includes(u.id)) return p.filter((x) => x !== u.id);
-      if (p.length >= MAX_PICKED) return p;
+      // A one-user pick (New Company's Admin) swaps the tick, like a radio.
+      if (max === 1) return [u.id];
+      if (p.length >= max) return p;
       return [...p, u.id];
     });
   }
@@ -228,7 +236,7 @@ export function SelectUsersModal({
   return (
     <PrmModal
       drawer
-      title={t("Select Users")}
+      title={t(title)}
       description={description}
       confirmLabel="Continue"
       confirmDisabled={picked.length === 0}

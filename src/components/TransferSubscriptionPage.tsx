@@ -62,7 +62,7 @@ import { useLeaveGuard } from "./LeaveGuard";
 const PAGE = {
   title: "Transfer Subscription",
   desc: "Choose two accounts. The subscription moves from one to the other and nothing else changes hands.",
-  tip: "A transfer moves an active plan off one account and onto another. Billing, the renewal date and the remaining term move with it unchanged, and the card on file is re-pointed at the destination. Both accounts survive: the source keeps its completions, certifications, skills, awards and one-time purchases and simply drops to Free. Two renewing plans can't meet: if the destination is still paying for a plan of its own, one of the two has to be cancelled first. Company-billed B2B accounts have no personal plan to move, so they can be neither side.",
+  tip: "A transfer moves an active plan off one account and onto another. Billing, the renewal date and the remaining term move with it unchanged, and the card on file is re-pointed at the destination. Both accounts survive: the source keeps its completions, certifications, skills, awards and one-time purchases and drops to Free at once, with no new free trial. Two renewing plans can't meet: if the destination is still paying for a plan of its own, one of the two has to be cancelled first. Company-billed B2B accounts have no personal plan to move, so they can be neither side.",
 };
 
 export function TransferSubscriptionPage({
@@ -137,7 +137,7 @@ export function TransferSubscriptionPage({
   const emptyAsk = !src && !dst
     ? {
         title: "Pick the account to move the plan from, then the one to move it to",
-        sub: "The source account holds the subscription today and drops to Free. Its completions, certifications, awards and purchases stay exactly where they are — only the billing moves.",
+        sub: "The source account loses its subscription immediately and drops to Free. Its completions, certifications, awards and purchases stay exactly where they are — only the billing moves.",
         cta: "Search Accounts",
       }
     : !dst
@@ -460,7 +460,7 @@ export function TransferSubscriptionPage({
             {dst.sub.active
               ? `${dst.name}'s ${dst.sub.plan} is replaced by it, and `
               : ""}
-            {src.name} drops to Free, keeping every record and purchase on the account.
+            {src.name} drops to Free immediately, with no new trial, keeping every record and purchase on the account.
           </p>
         </PrmModal>
       )}

@@ -1883,6 +1883,11 @@
 :where(html[data-ds="light"]) .seg-btn:disabled:hover:not(.active) {
     color: #5c5c5c
 }
+:where(html[data-ds="light"]) .cw-price-cur:disabled,
+:where(html[data-ds="light"]) .cw-price-cur:disabled .cw-price-cur-code,
+:where(html[data-ds="light"]) .cw-price-cur:disabled .cw-price-caret {
+    color: #707070
+}
 :where(html[data-ds="light"]) .cert-grip {
     color: #5c5c5c
 }

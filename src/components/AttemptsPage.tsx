@@ -398,7 +398,7 @@ export function AttemptsPage({
       value: filters.statuses,
       onChange: (v) => set("statuses")(v as AttemptStatus[]),
     },
-    { key: "attemptNumbers", label: "Attempt", tip: FILTER_TIPS.quizAttempts.attempt, groups: [{ items: attemptOptions }], value: filters.attemptNumbers, onChange: set("attemptNumbers") },
+    { key: "attemptNumbers", label: "Attempt #", tip: FILTER_TIPS.quizAttempts.attempt, groups: [{ items: attemptOptions }], value: filters.attemptNumbers, onChange: set("attemptNumbers") },
     dateField("startedRange", "Start Date", FILTER_TIPS.quizAttempts.started),
     dateField("completedRange", "Completion Date", FILTER_TIPS.quizAttempts.completed),
   ];

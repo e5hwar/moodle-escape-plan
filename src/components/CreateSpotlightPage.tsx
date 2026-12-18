@@ -10,6 +10,7 @@ import { formatShortDate } from "../formatDate";
 import {
   SPOTLIGHT_TITLE_MAX,
   SPOTLIGHT_DESCRIPTION_MAX,
+  SPOTLIGHT_BUTTON_MAX,
   addDaysIso,
   addMonthsIso,
   maxEndDate,
@@ -45,15 +46,11 @@ type Props = {
   /** Editing an existing Spotlight rather than creating one: the fields start
    *  from it and saving writes back over it in place. */
   editing?: Spotlight;
-  /** That edit is an archived Spotlight being switched back on. Same form, but
-   *  its end date has already been and gone, so the field starts empty and a
-   *  fresh one — inside the create window — has to be picked. */
-  enabling?: boolean;
   /** The live queue (Active + In-Review, in order) the Queue Position step
    *  places this Spotlight among — without the Spotlight itself. */
   queue: Spotlight[];
-  /** Its starting slot in that queue: the end for a new or re-enabled one, its
-   *  current slot for an edit. */
+  /** Its starting slot in that queue: the end for a new one, its current slot
+   *  for an edit. */
   startPosition: number;
 };
 
@@ -104,7 +101,7 @@ const STEPS = [
 ];
 const LAST_STEP = STEPS.length - 1;
 
-export function CreateSpotlightPage({ onClose, onSubmit, editing, enabling, queue, startPosition }: Props) {
+export function CreateSpotlightPage({ onClose, onSubmit, editing, queue, startPosition }: Props) {
   const t = useDsText();
   const seed = editing;
   const [step, setStep] = useState(0);
@@ -124,7 +121,7 @@ export function CreateSpotlightPage({ onClose, onSubmit, editing, enabling, queu
   const [ctaTextEn, setCtaTextEn] = useState(seed?.ctaTextEn ?? "");
   const [ctaTextEs, setCtaTextEs] = useState(seed?.ctaTextEs ?? "");
   const [ctaUrl, setCtaUrl] = useState(seed?.ctaUrl ?? "");
-  const [endDate, setEndDate] = useState(enabling ? "" : seed?.endDate ?? "");
+  const [endDate, setEndDate] = useState(seed?.endDate ?? "");
   // An edit opens on the Spotlight's current image, to keep, replace or remove.
   const [image, setImage] = useState<PickedImage | null>(
     seed?.imageHint ? { name: seed.imageHint, url: seed.imageUrl } : null,
@@ -136,11 +133,11 @@ export function CreateSpotlightPage({ onClose, onSubmit, editing, enabling, queu
 
   /* End-date bounds, from the app's one clock: the earliest end date is
      tomorrow; the latest is 6 months from the day the Spotlight was created —
-     an edit doesn't restart that window. Enabling starts a new run, so its
-     window counts from today. */
+     an edit doesn't restart that window. Ended and Rejected Spotlights are
+     read-only (PRD-716), so nothing ever reopens a spent one here. */
   const today = spotlightToday();
   const minEnd = addDaysIso(today, 1);
-  const maxEnd = maxEndDate(seed && !enabling ? seed.createdAt : today);
+  const maxEnd = maxEndDate(seed ? seed.createdAt : today);
   const shortcuts = endDateShortcuts(today).filter((x) => x.value >= minEnd && x.value <= maxEnd);
 
   /* The form as it opened — an edit's saved Spotlight included, so only a
@@ -196,6 +193,9 @@ export function CreateSpotlightPage({ onClose, onSubmit, editing, enabling, queu
   const titleOver = Math.max(headingEn.length, headingEs.length) > SPOTLIGHT_TITLE_MAX;
   const descriptionOver =
     Math.max(descriptionEn.length, descriptionEs.length) > SPOTLIGHT_DESCRIPTION_MAX;
+  // Only counts while the button is on — a disabled one submits no name.
+  const ctaTextOver =
+    ctaEnabled && Math.max(ctaTextEn.length, ctaTextEs.length) > SPOTLIGHT_BUTTON_MAX;
   const passed = movedPast(0);
   const titleMissing = !headingEn.trim() && (passed || touched.has("title"));
   const ctaTextMissing = ctaEnabled && !ctaTextEn.trim() && (passed || touched.has("ctaText"));
@@ -213,24 +213,24 @@ export function CreateSpotlightPage({ onClose, onSubmit, editing, enabling, queu
     ...(ctaEnabled
       ? [
           { valid: ctaTextEn.trim().length > 0, label: "English Button Name" },
+          { valid: !ctaTextOver, label: `Button Name (${SPOTLIGHT_BUTTON_MAX} characters max)` },
           { valid: ctaUrl.trim().length > 0, label: "Button Destination" },
         ]
       : []),
     { valid: endDate.trim().length > 0, label: "End Date" },
     /* An existing Spotlight's date may already sit outside the create window
-       (it was set months ago); only a CHANGED date has to fall inside it. An
-       enable is always a change — the old date is exactly what expired. */
+       (it was set months ago); only a CHANGED date has to fall inside it. */
     {
-      valid: !endDate || (!enabling && endDate === seed?.endDate) || (endDate >= minEnd && endDate <= maxEnd),
+      valid: !endDate || endDate === seed?.endDate || (endDate >= minEnd && endDate <= maxEnd),
       label: `End Date between ${formatShortDate(minEnd)} and ${formatShortDate(maxEnd)}`,
     },
   ];
   const valid = checks.every((c) => c.valid);
-  /* Editing with nothing changed: Save Changes has nothing to save, so it
-     stays dimmed. Enabling is its own action and isn't gated on a change. */
-  const unchanged = editing && !enabling && !dirty;
+  // Editing with nothing changed: Save Changes has nothing to save, so it
+  // stays dimmed.
+  const unchanged = editing && !dirty;
   const canSave = valid && !unchanged;
-  const saveVerb = enabling ? "enable" : editing ? "save" : "submit";
+  const saveVerb = editing ? "save" : "submit";
   const ctaTooltip = canSave
     ? ""
     : valid
@@ -268,13 +268,8 @@ export function CreateSpotlightPage({ onClose, onSubmit, editing, enabling, queu
   useWizardEnterShortcut(next, undefined, !deepLinksOpen);
 
   /* Queue Position's row for this Spotlight, built from what was typed. An edit
-     keeps its status; a re-enabled one comes back Active (everyone in the
-     prototype can approve); a new one waits for review. */
-  const status: Spotlight["status"] = editing
-    ? enabling
-      ? "approved"
-      : editing.status
-    : "pending";
+     keeps its status; a new one waits for review. */
+  const status: Spotlight["status"] = editing ? editing.status : "pending";
   const self = {
     title: headingEn.trim() || t("Untitled Spotlight"),
     description: descriptionEn.trim(),
@@ -283,7 +278,7 @@ export function CreateSpotlightPage({ onClose, onSubmit, editing, enabling, queu
     endDate,
   };
 
-  const finalLabel = enabling ? "Enable Spotlight" : editing ? "Save Changes" : "Submit for Review";
+  const finalLabel = editing ? "Save Changes" : "Submit for Review";
 
   function handleSubmit() {
     // The saved Spotlight keeps this image's object URL — don't revoke it as
@@ -314,7 +309,7 @@ export function CreateSpotlightPage({ onClose, onSubmit, editing, enabling, queu
         <aside className="wizard-nav">
           <div className="wizard-brand">
             <span className="wizard-brand-eyebrow">
-              {enabling ? "Enabling" : editing ? "Editing" : "Creating"}
+              {editing ? "Editing" : "Creating"}
             </span>
             <span className="wizard-brand-name">
               {editing ? editing.headingEn : t("New Spotlight")}
@@ -352,9 +347,7 @@ export function CreateSpotlightPage({ onClose, onSubmit, editing, enabling, queu
               <div className="wizard-pane" key={step}>
                 <h1 className="tasks-title">{t(STEPS[step].label)}</h1>
                 <p className="tasks-subtitle wizard-desc">
-                  {t(step === 0 && enabling
-                    ? "Set a new end date to put this Spotlight back on the SkillCat Home Page."
-                    : STEPS[step].desc)}
+                  {t(STEPS[step].desc)}
                 </p>
 
                 {step === 1 ? (
@@ -504,9 +497,13 @@ export function CreateSpotlightPage({ onClose, onSubmit, editing, enabling, queu
                         <div className="form-group" onBlur={leave(() => touch("ctaText"))}>
                           <label className="form-label">
                             {t("Button Name")}<span className="req">*</span>
-                            {ctaTextMissing && (
+                            {ctaTextOver ? (
+                              <span className="form-label-error">
+                                *Use {SPOTLIGHT_BUTTON_MAX} characters or lesser
+                              </span>
+                            ) : ctaTextMissing ? (
                               <span className="form-label-error">{t("Button Name cannot be left empty")}</span>
-                            )}
+                            ) : null}
                           </label>
                           <LangField
                             en={ctaTextEn}
@@ -516,6 +513,7 @@ export function CreateSpotlightPage({ onClose, onSubmit, editing, enabling, queu
                             placeholderEn={t("Button Name")}
                             error={ctaTextMissing}
                             placeholderEs="Nombre del Botón"
+                            maxLength={SPOTLIGHT_BUTTON_MAX}
                           />
                         </div>
 
@@ -584,8 +582,8 @@ export function CreateSpotlightPage({ onClose, onSubmit, editing, enabling, queu
                         shortcuts={shortcuts}
                       />
                       <p className="form-help">
-                        {t("Maximum duration for a Spotlight is 6 months")}
-                        {seed && !enabling ? `, counted from when it was created (latest ${formatShortDate(maxEnd)})` : ""}
+                        {t("Ends at 11:59 p.m. ET. Maximum duration for a Spotlight is 6 months")}
+                        {seed ? `, counted from when it was created (latest ${formatShortDate(maxEnd)})` : ""}
                       </p>
                     </div>
                   </>

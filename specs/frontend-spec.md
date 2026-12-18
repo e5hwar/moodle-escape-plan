@@ -397,7 +397,7 @@ Create offers *From Scratch*, *Upload Backup* and *CSV Upload* (3.3). Follows 0.
 - Every delete of a Course, Lesson or Task confirms twice.
 - A Lesson holds at most 10 Tasks; the backend enforces the same limit. A full Lesson's *Add Tasks* is disabled with the reason in its hover, and *Add Existing Tasks* into a Lesson says how many slots are left and stops ticking at that number.
 - Publishing needs every Course to hold at least one Lesson or Task, and every Lesson to hold at least one Task. The Create button's hover names each empty one. The last Course can be deleted; publishing is then blocked.
-- Completion: up to four Condition Sets, a limit of this interface rather than the backend. A Certification completes when every item in any one set is complete. Items are Tasks of this Certification or other Certifications, never itself (§7.3.7.1).
+- Completion: up to four Condition Sets, a limit of this interface rather than the backend. A Certification completes when every item in any one set is complete. Items are Tasks of this Certification or other Certifications, never itself (§7.3.7.1). Add Requirement's Certifications tab shows both Career Stage and each Certification's Task count, and filters by Industries, Career Stage, Type and Visibility.
 - Once any user has completed the Certification the criteria are locked; editing warns how many users will be recomputed (§7.3.7.3).
 - Paywall: Free, or paid as *Non-Consumable* or *Consumable*, with Price IDs per channel.
 - *Audience* reads *B2B Companies Only* whenever any Trade or Partnership tag is set, and is locked while one is.
@@ -763,10 +763,12 @@ Follows 0.8 Create/Edit Pages, Shared Patterns. Nothing is saved until the Skill
 
 - Required: *Company Name*, *Country*, and a postal code in the country's format unless the country has none. A complete postal code for a supported country fills in state and city; both stay editable. The state list follows the country (US and Canada; free text elsewhere).
 - *Assigned Sales Rep* defaults to the SkillCat Admin creating the company. *CSM* starts unassigned.
+- *Phone Number* is the company's, not the Account Holder's. The Account Holder hover on the Companies list shows the holder's own phone from their user profile, or none.
 
 #### Admin Account
 
 - Required: the Account Holder's name and email. The Account Holder's email becomes the billing email in Stripe and the company's first Admin account (§22.7).
+- *Select User* makes an existing SkillCat user the Account Holder instead of inviting a new one. Only self-learners can be picked: users already in a company stay listed but can't be selected, and neither can a user with no email (Stripe needs one). The picked user's name and email are locked to their profile until *Change User* or *Remove*. On create they join the company as its Admin on the Company Plan, already active rather than invited.
 
 #### Plan
 
@@ -818,21 +820,24 @@ Same fields as the Plan step of 9.3, plus a preview of what changes and what is 
 | Cancelled, in effect | Yes | No | Yes |
 
 - A Free Trial is only available to a company that has never had a Subscription or Free Access. A company that has had either cannot be put on a Free Trial.
-- *Seats* are read-only for a company already on a Subscription; they are added and removed from the Company's Dashboard. A company converting from a Free Trial or Free Access sets its seats here.
-- *Currency* is read-only after creation (a Stripe limitation).
+- *Seats* are read-only for a company already on a Subscription; they are added and removed from the Company's Dashboard. A company converting from a Free Trial or Free Access sets its seats here. A Cancelled company starts a new subscription, so its seats are editable too, starting from the count it kept.
+- *Currency* is read-only for a company that has had a Subscription, a Cancelled one included (a Stripe limitation). A company converting from a Free Trial or Free Access picks it here.
 - *Payment Method*: Automatic-Payment can be switched to Manual-Invoicing here, effective immediately. A Manual-Invoicing subscription cannot be switched to Automatic-Payment here; the company does that from its Dashboard (§22.7).
 - The preview shows every plan field, changed fields with old and new values, and the recurring total, and states whether the change applies today or at the end of the cycle and what is charged today (§22.6).
 - Converting a Free Trial or Free Access company to an Automatic-Payment Subscription sets the Status to Pending Payment Setup and hands over a Stripe Checkout Link, as in 9.3. Converting to a Manual-Invoicing Subscription sets the Status to Active immediately.
 - Saving on a company whose cancellation has taken effect reactivates it. With Automatic-Payment it goes through Pending Payment Setup and a fresh Stripe Checkout Link; with Manual-Invoicing it goes straight to Active; Free Access is also available.
 - Saving opens a confirmation listing only the fields that change, old and new, with one line underneath: the amount charged immediately and the proration it comes from, or a plain statement that nothing is charged today.
+- An upgrade (a higher tier or price) applies today and is charged immediately: the increase in the recurring total for one full cycle, prorated for the days left in the current cycle. On an Annual plan that is a year's worth of the increase, not a month's.
 - A Past Due or Locked company stays Past Due or Locked after a plan change.
 
 ### Acceptance Criteria
 
 - An Active company cannot choose Free Trial or Free Access; a Trial Expired company can choose Subscription or Free Access, not Free Trial.
-- Seats are read-only for an Active, Past Due, Locked or Cancelled company and editable for a Free Access company converting to a Subscription.
+- Seats are read-only for an Active, Past Due or Locked company and editable for a Free Access company converting to a Subscription.
+- A Cancelled company's Seats open on the count it kept and can be changed; its Currency cannot.
 - A Manual-Invoicing subscription cannot be switched to Automatic-Payment; an Automatic-Payment one can be switched to Manual-Invoicing with nothing charged.
 - Upgrading Growth to Professional on a monthly plan charges today the increase prorated for the share of the month left; downgrading charges nothing today and takes effect at the end of the cycle.
+- Upgrading Essentials ($300/yr) to Professional ($500/yr) with 22 seats on an Annual plan, 348 of 365 days before renewal, charges about $4,195 today ($4,400 × 348/365).
 - Converting a Free Trial to an Automatic-Payment Subscription yields Pending Payment Setup and a Stripe Checkout Link, not an Active company; reactivating an ended Cancelled company with Automatic-Payment does the same.
 - Saving a Past Due or Locked company leaves its Status unchanged.
 
@@ -901,23 +906,27 @@ Follows 0.1 to 0.5. Fixed column: Title.
 
 - The sidebar badge counts In-Review Spotlights.
 - *Status*:
-  - *In-Review*: Created or Re-Enabled and not yet approved.
+  - *In-Review*: Created and not yet approved.
   - *Active*: Approved and live through its end date.
-  - *Ended*: Past its end date, or disabled. An In-Review Spotlight whose end date passes becomes Ended; it must be Re-Enabled with a new end date before it can be approved.
+  - *Ended*: Past its end date, or disabled. An In-Review Spotlight whose end date passes becomes Ended.
   - *Rejected*: Rejected by an Approver.
 - Only Active rows carry a queue position number; In-Review rows sit in the order unnumbered. The Show Past Spotlights section lists Ended and Rejected ones.
-- *Heading* is limited to 20 characters and *Description* to 60, so they fit the Home block.
+- Ended and Rejected Spotlights are read-only: *Preview* is their only action. Running one again means creating a new Spotlight.
+- Spotlight shows SkillCat banners only. There is no company targeting.
+- Approvers can approve their own Spotlights.
+- *Heading* is limited to 20 characters, *Description* to 60 and the *Button Name* to 20, so they fit the Home block. Each limit applies to English and Spanish separately.
 - On the Details step of the Create/Edit page, the *Button Destination* can be any URL or a Deep Link picked from the Find a Deep Link modal, which lists live Certifications by their slug and the app's system pages. The destination is not validated; its *Test It Out* link follows 0.11 Field Rules, Shared Patterns.
 - The *End Date* must be today or later, and at most six months after the Spotlight's creation date. Editing does not extend that cap.
+- End dates are in US Eastern Time: a Spotlight ends at 11:59 p.m. ET on its *End Date*, as the note under the picker says.
 - The Approve confirm states the position the Spotlight will take among the Active ones.
-- *Enable* on an Ended or Rejected Spotlight reopens the Create/Edit page, requires a new end date and a queue position, and resets the six-month cap from today.
-- *Disable* ends the Spotlight today.
+- *Disable* ends the Spotlight today. It cannot be switched back on.
 - Dragging rows holds a new order until *Save*; *Discard* drops it. Submitting the Create/Edit page while a reorder is unsaved does not save the reorder.
 
 ### Acceptance Criteria
 
 - A Spotlight whose end date is today still shows Active; tomorrow it is Ended.
-- An In-Review Spotlight past its end date shows Ended and has no Approve until it is Re-Enabled.
+- An In-Review Spotlight past its end date shows Ended and has no Approve.
+- An Ended or Rejected Spotlight offers only *Preview*: no *Edit*, *Enable* or *Delete*.
 - Active rows are numbered 1 to n with no gaps; approving a new one at position 2 shifts the old 2 to 3.
 - Editing an Active Spotlight cannot push its end date beyond six months from its creation date.
 
@@ -961,7 +970,7 @@ Prototype Link: Users › ⋮ › View Profile (opens in a new tab)
 ### Important Behaviors
 
 - The header menu reads *Upload ID* while the user has not uploaded an ID to the ID Upload Task, and *View ID* once one exists. *Cancel Subscription* sits in the same menu, under the 12.1 rule.
-- *Upload ID* opens the Upload ID modal: a drop zone (PNG, JPG, HEIC or HEIF, up to 100 MB), then the preview with *Upload Without Approval* or *Upload & Approve*.
+- *Upload ID* opens the Upload ID modal: a drop zone (PNG, JPG, HEIC or HEIF, up to 5 MB), then the preview with *Upload Without Approval* or *Upload & Approve*.
 - The Profile card's last field, *Company*, is the company the user typed in their own profile. It is plain text, not linked to a Company, and can differ from the Company Plan's company; it shows a dash when empty.
 - The Subscription card shows the Status as plain text, the Currency and the dates; Starter reads *No Subscription*. Company Plan users have no *Billed To* line.
 - The ID modal shows the document, the user's profile name, the ID status and a timeline of uploads and decisions. *Approve* is available on an In Review ID and on a Re-Upload Requested ID, which still shows its document. When replacing an In Review or Re-Upload Requested ID, the choices are *Upload Without Approval* or *Upload & Approve*. When replacing an Approved ID, the only choice is *Upload & Approve*: the ID Upload Task stays Completed, so no Certification whose criteria include it falls back to incomplete.
@@ -1042,7 +1051,7 @@ Prototype Link: [Transfer Subscription](https://e5hwar.github.io/moodle-escape-p
 - Available for B2C Users only: the Select Users modal lists B2C accounts alone, with no User Type or Role filter and no Role column, and its subtext says so.
 - Moves a B2C Plan (Apple, Google or Stripe) or a Scholarship from the Source Account (the account the subscription is transferred out of) to the Destination Account.
 - The transfer is blocked while both accounts have an active renewing B2C Plan; a plan whose cancellation is already scheduled does not block, as on Merge.
-- After the transfer, the Source Account returns to Starter. Both accounts update at once.
+- The Source Account loses the subscription immediately and returns to Starter; it does not get a new free trial. Both accounts update at once.
 
 ### Acceptance Criteria
 

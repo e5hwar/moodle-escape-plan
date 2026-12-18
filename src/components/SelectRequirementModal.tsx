@@ -60,7 +60,7 @@ type Tab = "task" | "cert";
    options and match rules, and both tabs open sorted by Date Modified, newest
    first — the tables' default. */
 type TaskSortKey = "name" | "type" | "certs" | "dateModified";
-type CertSortKey = "name" | "industry" | "careerStage" | "dateModified";
+type CertSortKey = "name" | "industry" | "careerStage" | "tasks" | "dateModified";
 type SortDir = "asc" | "desc";
 
 type TaskFilterState = {
@@ -110,6 +110,8 @@ function compareCert(a: Certification, b: Certification, key: CertSortKey): numb
       return certIndustryText(a.industries).localeCompare(certIndustryText(b.industries));
     case "careerStage":
       return (a.careerStage ?? "").localeCompare(b.careerStage ?? "");
+    case "tasks":
+      return a.tasks - b.tasks;
     case "dateModified":
       return dateOf(a.dateModified) - dateOf(b.dateModified);
   }
@@ -596,6 +598,7 @@ export function SelectRequirementModal({
                       <Th label="Name" cls="stm-col-name" active={certSort.key === "name"} dir={certSort.dir} onClick={() => toggleSort(setCertSort, "name")} />
                       <Th label="Industries" cls="stm-col-certs" active={certSort.key === "industry"} dir={certSort.dir} onClick={() => toggleSort(setCertSort, "industry")} />
                       <Th label={t("Career Stage")} cls="stm-col-type" active={certSort.key === "careerStage"} dir={certSort.dir} onClick={() => toggleSort(setCertSort, "careerStage")} />
+                      <Th label="Tasks" cls="stm-col-tasks" active={certSort.key === "tasks"} dir={certSort.dir} onClick={() => toggleSort(setCertSort, "tasks")} />
                       <Th label={t("Date Modified")} cls="stm-col-edited" active={certSort.key === "dateModified"} dir={certSort.dir} onClick={() => toggleSort(setCertSort, "dateModified")} />
                     </tr>
                   </thead>
@@ -637,6 +640,7 @@ export function SelectRequirementModal({
                             <td className="stm-col-name col-name">{nameCell(c.name, locked)}</td>
                             <td className="stm-col-certs">{certIndustryText(c.industries) || "—"}</td>
                             <td className="stm-col-type">{c.careerStage ?? "—"}</td>
+                            <td className="stm-col-tasks">{c.tasks}</td>
                             <td className="stm-col-edited">{c.dateModified ?? "—"}</td>
                           </tr>
                         );
@@ -701,7 +705,7 @@ const PREVIEW_W = 104;
 /* Name gets the widest base (480) so a locked row's "Mapped to <form>" /
    "In <Course › Lesson>" flag has room before it ellipsizes. */
 const TASK_COLS = [480, 160, 220, 130];
-const CERT_COLS = [480, 220, 160, 130];
+const CERT_COLS = [480, 220, 160, 90, 130];
 const sum = (ws: number[]) => ws.reduce((n, w) => n + w, 0);
 
 function TaskColGroup({ preview }: { preview?: boolean }) {

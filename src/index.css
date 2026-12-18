@@ -6400,6 +6400,13 @@ tbody td[data-copyable][data-copy][data-copied]::after {
 .seg-btn:disabled:hover:not(.active) {
   color: #a8a8a8;
 }
+/* Currency kept from an earlier subscription (Stripe can't change it): the
+   code and caret go solid grey, the unavailable look. */
+.cw-price-cur:disabled,
+.cw-price-cur:disabled .cw-price-cur-code,
+.cw-price-cur:disabled .cw-price-caret {
+  color: #7a7a7a;
+}
 
 /* Force order banner */
 /* Drag handle — inline on a Course header, gutter-parked on Lesson/Task rows */
@@ -32644,3 +32651,27 @@ button.rr-card.rr-card--add:hover {
   background: transparent;
   cursor: not-allowed;
 }
+
+/* ============================================================
+   Product Config › Permissions (2026-12-18) — `.pm-*`
+   A list page on the Tasks table shell (`.pc-table-body`); Add Admins is the
+   Select Users drawer: a MultiSelect of users over the role radio cards.
+   ============================================================ */
+/* Same in-table weight as every other list's name column. */
+.pm-table .col-actions { position: relative; }
+
+.pm-radio-list { display: flex; flex-direction: column; gap: 8px; }
+
+/* New Company › Admin Account — the "Already a SkillCat User?" note above the
+   form, and the Locked note's three trailing actions once a user is picked
+   (Claude Design "Admin Selection UI Options" 1d). */
+.admin-existing-note { margin-bottom: 32px; }
+.admin-existing-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+/* Picked: the Locked note keeps the unpicked note's 32px to the first field,
+   so nothing jumps; a locked name shows no character count. */
+.admin-lock .crit-lock-wrap > .note-card { margin-bottom: 24px; }
+.admin-lock .limit-input > :not(input) { display: none; }

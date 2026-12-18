@@ -218,6 +218,7 @@ export function SelectGrantUsersModal({
   candidates,
   attemptsOf,
   single,
+  b2cUnpaidOnly = false,
   value,
   onCancel,
   onConfirm,
@@ -230,6 +231,11 @@ export function SelectGrantUsersModal({
   /** One user at a time: a tick replaces the last one and there's no
    *  select-all. */
   single?: boolean;
+  /** Every candidate is a B2C Self-Learner without a subscription (Create
+   *  Scholarship lists no Subscribers or Scholarship users), so the User Type,
+   *  Subscription and Role filters — which could only ever read one value —
+   *  drop out (PRD-722, 2026-12-18). */
+  b2cUnpaidOnly?: boolean;
   /** Users already on the field — the picker opens pre-ticked. */
   value: string[];
   onCancel: () => void;
@@ -394,9 +400,15 @@ export function SelectGrantUsersModal({
 
   /* Attempts only when the picker knows attempts at all. */
   const filterFields: FilterField[] = [
-    { key: "type", label: t("User Type"), tip: FILTER_TIPS.userPicker.type, groups: [{ items: USER_TYPES }], value: types, onChange: resetPage(setTypes) },
-    { key: "subscription", label: "Subscription", tip: FILTER_TIPS.userPicker.subscription, groups: [{ items: SUBSCRIPTIONS }], value: subs, onChange: resetPage(setSubs) },
-    { key: "role", label: "Role", tip: FILTER_TIPS.userPicker.role, groups: [{ items: ROLES }], value: roles, onChange: resetPage(setRoles) },
+    ...(b2cUnpaidOnly
+      ? []
+      : [{ key: "type", label: t("User Type"), tip: FILTER_TIPS.userPicker.type, groups: [{ items: USER_TYPES }], value: types, onChange: resetPage(setTypes) }]),
+    ...(b2cUnpaidOnly
+      ? []
+      : [{ key: "subscription", label: "Subscription", tip: FILTER_TIPS.userPicker.subscription, groups: [{ items: SUBSCRIPTIONS }], value: subs, onChange: resetPage(setSubs) }]),
+    ...(b2cUnpaidOnly
+      ? []
+      : [{ key: "role", label: "Role", tip: FILTER_TIPS.userPicker.role, groups: [{ items: ROLES }], value: roles, onChange: resetPage(setRoles) }]),
     { key: "company", label: "Company", tip: FILTER_TIPS.userPicker.company, groups: [{ items: allCompanies }], value: companies, onChange: resetPage(setCompanies) },
     ...(attemptsOf
       ? [{ key: "attempts", label: "Attempts", tip: FILTER_TIPS.userPicker.attempts, groups: [{ items: attemptOptions }], value: attempts, onChange: resetPage(setAttempts) }]

@@ -1,5 +1,6 @@
 import { useDsText, menuGap } from "../designSystem";
 import { FILTER_TIPS } from "../data/filterTips";
+import { getUsers } from "../data/users";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   getCompanyBilling,
@@ -20,7 +21,6 @@ import {
   getSeatEvents,
   getAssignedCsm,
   getAssignedSalesRep,
-  getCompanyPhone,
   isBilledStatus,
   isOverdueStatus,
   TIERS,
@@ -828,8 +828,10 @@ function TierPill({ tier }: { tier?: Tier }) {
 }
 
 /* Account Holder cell — the column prints the holder's email, and hovering it
- * peeks at who that is (Figma 436:572: name, email, phone, with the header's
- * external-link opening their full profile). No `onEditName`, so the name row
+ * peeks at who that is (Figma 436:572: name and email, with the header's
+ * external-link opening their full profile). The phone is the holder's own,
+ * off their user profile — never the company's number (PRD-717) — and the row
+ * drops when they have none. No `onEditName`, so the name row
  * carries no pencil: renaming an account holder is the row menu's "Change
  * Account Holder" flow, not an inline edit. */
 function AccountHolderCell({ company }: { company: Company }) {
@@ -841,7 +843,7 @@ function AccountHolderCell({ company }: { company: Company }) {
         userId: holderUser?.id,
         userName: holder.name,
         email: holder.email,
-        phone: holder.phone,
+        phone: holderPhone(company.email),
       }}
       onOpenProfile={(id) =>
         window.open(
@@ -1116,14 +1118,20 @@ function viewDashboard(company: Company) {
 
 /* ─────────────── Change Account Holder modal ─────────────── */
 
-type Holder = { name: string; email: string; phone: string };
+type Holder = { name: string; email: string };
+
+/** The holder's personal phone, off their user profile (B2C or B2B record).
+ *  Company Details' Phone Number is the company's and never shows here. */
+function holderPhone(email: string): string {
+  const e = email.trim().toLowerCase();
+  return getUsers().find((u) => u.email.toLowerCase() === e)?.phone ?? "";
+}
 
 function currentHolder(company: Company): Holder {
   const derivedName = company.contactName || getCompanyUsers(company)[0]?.name || company.name;
   return {
     name: derivedName,
     email: company.email,
-    phone: getCompanyPhone(company),
   };
 }
 
@@ -1184,7 +1192,7 @@ function EditAccountHolderModal({
               userId: holderUser?.id,
               userName: original.name,
               email: original.email,
-              phone: original.phone,
+              phone: holderPhone(original.email),
             }}
             onOpenProfile={(id) =>
               window.open(
@@ -1230,6 +1238,10 @@ function EditAccountHolderModal({
             onChange={setSelectedLabel}
             placeholder={t("Select an Employee...")}
             searchPlaceholder={t("Search Employees...")}
+            /* PRD-720: a company with no other Active employee has no one to
+               hand the account to — say so instead of "No matches". */
+            emptyText={t("No Other Active Employees")}
+            emptyHint={t("Only an active employee can become the Account Holder.")}
             popupMenu
             /* Five rows then scroll, like the country/state pickers — a company
                with a long roster otherwise opens a menu taller than the modal. */

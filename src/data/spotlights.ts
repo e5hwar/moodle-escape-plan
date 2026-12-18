@@ -52,6 +52,8 @@ const rel = (days: number) => addDaysIso(spotlightToday(), days);
    sized to them: a full title on one line, a full description in two. */
 export const SPOTLIGHT_TITLE_MAX = 20;
 export const SPOTLIGHT_DESCRIPTION_MAX = 60;
+/** The re-direct button's name (PRD-716). */
+export const SPOTLIGHT_BUTTON_MAX = 20;
 
 export type Spotlight = {
   id: string;
@@ -72,8 +74,7 @@ export type Spotlight = {
   submittedBy: string;
   submittedAt: string;
   /** ISO day the Spotlight was created — the 6-month end-date cap counts from
-   *  it. Restamped when an archived Spotlight is Enabled, which starts a new
-   *  run. */
+   *  it. */
   createdAt: string;
   /** Pulled down early with Disable — reads as Ended whatever its end date. */
   disabled?: boolean;

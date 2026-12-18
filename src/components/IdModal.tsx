@@ -32,7 +32,7 @@ export function idCardOf(record: IdRecord): IdCardData {
 /* What the drop zone's hint promises — enforced, not just printed. */
 const ACCEPTED_TYPES = ["image/png", "image/jpeg", "image/heic", "image/heif"];
 const ACCEPTED_EXT = /\.(png|jpe?g|heic|heif)$/i;
-const MAX_BYTES = 100 * 1024 * 1024;
+const MAX_BYTES = 5 * 1024 * 1024;
 /** Browsers can't draw HEIC / HEIF, so those preview as the stand-in card. */
 const PREVIEWABLE = ["image/png", "image/jpeg"];
 
@@ -177,7 +177,7 @@ export function IdModal({
    with nothing on file yet (the user, 2026-10-13). The drop zone fills the
    body until a file is chosen, then the document itself takes its place, and
    either footer action decides the record. Accepted: PNG, JPG, HEIC, HEIF —
-   not WebP, not ZIP — up to 100MB. */
+   not WebP, not ZIP — up to 5MB (AWS Rekognition face-matches up to 5MB; PRD-723). */
 export function UploadIdModal({
   record,
   onDecide,
@@ -219,7 +219,7 @@ export function UploadIdModal({
       return;
     }
     if (f.size > MAX_BYTES) {
-      setFileError("File is larger than 100MB");
+      setFileError("File is larger than 5MB");
       return;
     }
     setFileError(null);
@@ -284,7 +284,7 @@ export function UploadIdModal({
             <span className="mid-drop-hint">
               {t("Accepted File Types: PNG, JPG, HEIC, HEIF")}
               <br />
-              {t("Maximum File Size: 100MB")}
+              {t("Maximum File Size: 5MB")}
             </span>
             {fileError && <span className="mid-drop-error">{fileError}</span>}
           </label>

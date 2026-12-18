@@ -176,7 +176,7 @@ export function PendingIdReuploadsPage({
   function clearFilters() {
     setExamFilter([]);
     setSubmittedRange(allTimeDateRange());
-    setRequestedRange(allTimeDateRange());
+    // The toolbar Date Range is never reset by Clear Filters (0.3 Filters).
   }
 
   function toggleSort(key: SortKey) {
