@@ -4,11 +4,15 @@ import { UserAvatar } from "./UserAvatar";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
   APPLE_REFUND_NOTE,
+  EPA_ADDRESS_BLOCK,
   EPA_CANCEL_BLOCK,
   buildUserProfile,
   canCancelEpaOrder,
+  canChangeEpaAddress,
   cancelEpaOrder,
+  changeEpaAddress,
   purchaseRecordUrl,
+  useEpaAddresses,
   useEpaCancels,
   useRefunds,
   ZIP_LOCATIONS,
@@ -51,9 +55,11 @@ import { LimitedInput } from "./LimitedInput";
 import { NAME_MAX, isOver } from "../data/fieldLimits";
 import {
   DownloadIcon,
+  DropdownCaretIcon,
   IdCardIcon,
   MenuCardOffIcon,
   MenuEnterIcon,
+  MenuPinIcon,
   MenuRefundIcon,
   RowEditIcon,
   RowKebabIcon,
@@ -64,6 +70,10 @@ import { PhoneField } from "./PhoneField";
 import { useToast } from "./useToast";
 import { TableEmpty } from "./TableEmpty";
 import { makeZip, type ZipEntry } from "../zip";
+import { SelectField } from "./SelectField";
+import { lookupZip } from "../data/zipcodes";
+import { zipFormatError } from "../data/postalCodes";
+import { US_STATE_CODES, US_STATES, usStateName } from "../data/usStates";
 
 /* Award-tier colors survive only in the generated SVG downloads — on the page
    itself the tier renders as plain table text like every other column. */
@@ -164,7 +174,11 @@ export function UserProfilePage({ user: seedUser }: { user: User }) {
   // both feed the profile build too.
   const refunds = useRefunds();
   const epaCancels = useEpaCancels();
-  const base = useMemo(() => buildUserProfile(user), [user, completions, scholarships, refunds, epaCancels]);
+  const epaAddresses = useEpaAddresses();
+  const base = useMemo(
+    () => buildUserProfile(user),
+    [user, completions, scholarships, refunds, epaCancels, epaAddresses],
+  );
 
   const [nate, setNate] = useState<NateDetail | undefined>(base.nate);
   const [modal, setModal] = useState<ModalKind>(null);
@@ -1217,8 +1231,9 @@ function PurchasesSection({ purchases }: { purchases: Purchase[] }) {
 /* ── EPA Card Orders — every physical-card order as a table (Figma 1668:1554):
  * Certification (with the Company Paid flag), Shipping Address, Status as plain
  * text, Ordered On, ⋮. A cancelled order is greyed and has no ⋮. The row menu
- * (1668:1642) is a red Cancel Order while the order is received or accepted;
- * from In production on it stays, disabled, with the reason. Cancelling never
+ * (1668:1642) is Change Address over a red Cancel Order while the order is
+ * received, accepted or Action Needed; from In Production on both stay,
+ * disabled, with the reason. Cancelling never
  * refunds: the charge is refunded from Purchases & Bills. ── */
 /* The node's columns (1668:1554 metadata: 322 / 301 / 108 / 90 of text plus
    the 24px insets), the kebab gutter fixed. */
@@ -1241,12 +1256,24 @@ function EpaOrdersSection({
   const t = useDsText();
   const [rowMenu, setRowMenu] = useState<{ id: string; rect: DOMRect } | null>(null);
   const [cancelling, setCancelling] = useState<EpaCardOrder | null>(null);
+  const [readdressing, setReaddressing] = useState<EpaCardOrder | null>(null);
 
   const rows = useMemo(() => [...orders].sort((a, b) => b.orderedOn.localeCompare(a.orderedOn)), [orders]);
 
+  /* A print job can only be cancelled or have its address changed before it
+     prints — so Change Address sits beside Cancel Order on the same rule,
+     disabled with the reason once printing has started. */
   function menuItems(o: EpaCardOrder): RowMenuItem[] {
     const can = canCancelEpaOrder(o);
+    const canAddress = canChangeEpaAddress(o);
     return [
+      {
+        label: "Change Address",
+        icon: <MenuPinIcon />,
+        disabled: !canAddress,
+        sub: canAddress ? undefined : EPA_ADDRESS_BLOCK,
+        onPick: () => setReaddressing(o),
+      },
       {
         label: "Cancel Order",
         // The crossed card — the same glyph Cancel Subscription carries
@@ -1355,6 +1382,192 @@ function EpaOrdersSection({
           </p>
         </PrmModal>
       )}
+
+      {readdressing && (
+        <ChangeEpaAddressModal
+          order={readdressing}
+          onClose={() => setReaddressing(null)}
+          onSave={(shipTo) => {
+            changeEpaAddress(readdressing.id, shipTo);
+            setReaddressing(null);
+            onToast("Address Updated");
+          }}
+        />
+      )}
     </ConfirmCard>
+  );
+}
+
+/* A shipping address prints as "Line 1[, Line 2], City, ST ZIP" — US only, so
+   the State is its USPS code. The form holds the State as the picker's full
+   name, like the company address block. Anything that doesn't parse lands
+   whole in Line 1. */
+type EpaAddressForm = { name: string; line1: string; line2: string; city: string; state: string; zip: string };
+const US_ONLY = "United States";
+function parseEpaAddress(s: string, name: string): EpaAddressForm {
+  const m = s.match(/^(.*),\s*([^,]+),\s*([A-Za-z]{2})\s+(\S+)$/);
+  if (!m) return { name, line1: s, line2: "", city: "", state: "", zip: "" };
+  const [line1, ...rest] = m[1].split(/,\s*/);
+  return {
+    name,
+    line1: line1.trim(),
+    line2: rest.join(", ").trim(),
+    city: m[2].trim(),
+    state: usStateName(m[3]) ?? "",
+    zip: m[4],
+  };
+}
+function formatEpaAddress(f: EpaAddressForm): string {
+  const street = [f.line1.trim(), f.line2.trim()].filter(Boolean).join(", ");
+  return `${street}, ${f.city.trim()}, ${US_STATE_CODES[f.state] ?? f.state} ${f.zip.trim()}`;
+}
+
+function ChangeEpaAddressModal({
+  order,
+  onClose,
+  onSave,
+}: {
+  order: EpaCardOrder;
+  onClose: () => void;
+  onSave: (shipTo: { recipient: string; address: string }) => void;
+}) {
+  const t = useDsText();
+  const initial = useMemo(
+    () => parseEpaAddress(order.shippingAddress, order.recipient),
+    [order.shippingAddress, order.recipient],
+  );
+  const [form, setForm] = useState<EpaAddressForm>(initial);
+  const [submitted, setSubmitted] = useState(false);
+  const [stateOpen, setStateOpen] = useState(false);
+  const { touched, touch } = useTouchedKeys();
+  const set = (k: keyof EpaAddressForm) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
+
+  /* Stripe checkout's Shipping address block (the fields a learner fills in
+     when buying the card), with the company block's rules held to the US: the
+     ZIP fills City and State, a US-format ZIP, a State from the picker. Every
+     row but Address line 2 is mandatory. One message at a time on the label. */
+  const errors: [keyof EpaAddressForm, string | null][] = [
+    ["name", form.name.trim() ? null : "Full Name cannot be left empty"],
+    ["line1", form.line1.trim() ? null : "Address Line 1 cannot be left empty"],
+    ["city", form.city.trim() ? null : "City cannot be left empty"],
+    ["zip", form.zip.trim() ? zipFormatError(form.zip, US_ONLY) : "Zip Code cannot be left empty"],
+    ["state", form.state ? null : "Choose a State"],
+  ];
+  const invalid = errors.some(([, e]) => e);
+  const shown = errors.find(([k, e]) => e && (submitted || touched.has(k)));
+  const dirty =
+    formatEpaAddress(form) !== formatEpaAddress(initial) || form.name.trim() !== initial.name.trim();
+
+  function onZip(zip: string) {
+    // The Zipcode pins down the rest, exactly as on the company form: a
+    // complete one fills State and (where known) City; both stay editable.
+    setForm((f) => {
+      const match = lookupZip(zip);
+      return match
+        ? { ...f, zip, state: match.state, city: match.city ?? f.city }
+        : { ...f, zip };
+    });
+  }
+
+  function submit() {
+    if (!dirty) return;
+    setSubmitted(true);
+    if (invalid) return;
+    onSave({ recipient: form.name.trim(), address: formatEpaAddress(form) });
+  }
+
+  return (
+    <PrmModal
+      drawer
+      title={t("Change Shipping Address")}
+      description={`The ${order.certification} card hasn't printed yet, so it will ship to the new address.`}
+      confirmLabel={t("Save Changes")}
+      confirmDisabled={!dirty}
+      confirmTip={NO_CHANGES_TIP}
+      onCancel={onClose}
+      onConfirm={submit}
+    >
+      <div className="prm-stack">
+        <div className="prm-field">
+          <label className="prm-label">
+            {t("Shipping Address")}
+            <span className="prm-req">*</span>
+            {shown && <span className="form-label-error">{shown[1]}</span>}
+          </label>
+          <div className={`address-field${stateOpen ? " is-open" : ""}${shown ? " has-error" : ""}`}>
+            <input
+              className="address-input"
+              placeholder={t("Full Name*")}
+              aria-label="Full Name"
+              value={form.name}
+              autoFocus
+              onChange={(e) => set("name")(e.target.value)}
+              onBlur={() => touch("name")}
+            />
+            {/* Country is fixed — EPA cards ship to US addresses only — so
+                it is the company block's Country row without the chevron. */}
+            <div className="address-row address-row--fixed" aria-label="Country">
+              <span className="address-select">{US_ONLY}</span>
+            </div>
+            <input
+              className="address-input"
+              placeholder={t("Address Line 1*")}
+              aria-label="Address Line 1"
+              value={form.line1}
+              onChange={(e) => set("line1")(e.target.value)}
+              onBlur={() => touch("line1")}
+            />
+            <input
+              className="address-input"
+              placeholder={t("Address Line 2 (Optional)")}
+              aria-label="Address Line 2 (Optional)"
+              value={form.line2}
+              onChange={(e) => set("line2")(e.target.value)}
+            />
+            <div className="address-split">
+              <input
+                className="address-input address-cell"
+                placeholder={t("City*")}
+                aria-label="City"
+                value={form.city}
+                onChange={(e) => set("city")(e.target.value)}
+                onBlur={() => touch("city")}
+              />
+              <input
+                className="address-input address-cell"
+                placeholder="Zipcode*"
+                aria-label="Zipcode"
+                inputMode="numeric"
+                value={form.zip}
+                aria-invalid={shown?.[0] === "zip" || undefined}
+                onChange={(e) => onZip(e.target.value)}
+                onBlur={() => touch("zip")}
+              />
+            </div>
+            <SelectField
+              value={form.state}
+              options={US_STATES}
+              onChange={(v) => {
+                set("state")(v);
+                touch("state");
+              }}
+              onOpenChange={setStateOpen}
+              placeholder="State*"
+              searchPlaceholder={t("Search States...")}
+              maxVisibleOptions={5}
+              renderTrigger={({ toggle, label, isPlaceholder }) => (
+                <button type="button" className="address-row address-row-btn" onClick={toggle}>
+                  <span className={`address-select ${isPlaceholder ? "is-placeholder" : ""}`}>{label}</span>
+                  <span className="address-chevron"><DropdownCaretIcon /></span>
+                </button>
+              )}
+            />
+          </div>
+          <p className="form-help">
+            {t("Only Address Line 2 is optional. EPA cards ship within the United States only")}
+          </p>
+        </div>
+      </div>
+    </PrmModal>
   );
 }

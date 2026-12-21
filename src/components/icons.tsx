@@ -975,6 +975,14 @@ export const MenuBankIcon = () => (
   </svg>
 );
 
+/* Map pin — Change Address on the Full Profile's EPA Card Orders row menu. */
+export const MenuPinIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.33333" strokeLinecap="square">
+    <path d="M13 6.667C13 10.667 8 14.667 8 14.667C8 14.667 3 10.667 3 6.667C3 3.905 5.239 1.333 8 1.333C10.761 1.333 13 3.905 13 6.667Z" />
+    <path d="M9.667 6.667C9.667 7.587 8.92 8.333 8 8.333C7.08 8.333 6.333 7.587 6.333 6.667C6.333 5.746 7.08 5 8 5C8.92 5 9.667 5.746 9.667 6.667Z" />
+  </svg>
+);
+
 /* Card struck through — Cancel Subscription on the Users menu. The Companies
    menu keeps its own price-tag glyph (MenuCancelSubIcon); 673:1941 ships this
    card instead. The outline's gaps are the asset's — the lines break where the

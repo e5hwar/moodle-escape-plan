@@ -2737,6 +2737,12 @@ html[data-ds="skillcat"] .address-split > .address-cell {
   height: 100%;
   box-sizing: border-box;
 }
+/* A row sitting straight in the block (the EPA card's locked Country) isn't
+   inside a 40px select wrapper, so 100% would be the whole block — hold it to
+   the row height like every other direct child. */
+html[data-ds="skillcat"] .address-field > .address-row {
+  height: 40px;
+}
 html[data-ds="skillcat"] .address-row,
 html[data-ds="skillcat"] .address-input,
 html[data-ds="skillcat"] .address-cell,

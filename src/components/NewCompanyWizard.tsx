@@ -42,6 +42,7 @@ import { NoteCard } from "./NoteCard";
 import { SelectUsersModal } from "./SelectUsersModal";
 import { patchUser, useUser } from "../data/users";
 import { lookupZip } from "../data/zipcodes";
+import { US_STATES } from "../data/usStates";
 import { zipFormatError, zipRequired } from "../data/postalCodes";
 import { CheckIcon, CopyIcon, DropdownCaretIcon, TreeAddIcon, RemoveRowIcon, RowExternalLinkIcon } from "./icons";
 import { ConfirmCard, type ConfirmField } from "./ConfirmCard";
@@ -72,17 +73,8 @@ import { writeClipboard } from "./CopyCells";
 
 // Address dropdown options (Figma 668:943 — searchable Country & State selects).
 export const COUNTRY_OPTIONS = COUNTRIES;
-export const US_STATES = [
-  "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado",
-  "Connecticut", "Delaware", "Florida", "Georgia", "Hawaii", "Idaho",
-  "Illinois", "Indiana", "Iowa", "Kansas", "Kentucky", "Louisiana", "Maine",
-  "Maryland", "Massachusetts", "Michigan", "Minnesota", "Mississippi",
-  "Missouri", "Montana", "Nebraska", "Nevada", "New Hampshire", "New Jersey",
-  "New Mexico", "New York", "North Carolina", "North Dakota", "Ohio",
-  "Oklahoma", "Oregon", "Pennsylvania", "Rhode Island", "South Carolina",
-  "South Dakota", "Tennessee", "Texas", "Utah", "Vermont", "Virginia",
-  "Washington", "West Virginia", "Wisconsin", "Wyoming",
-];
+// One list of the fifty states, shared with the EPA card's shipping address.
+export { US_STATES };
 export const CANADA_PROVINCES = [
   "Alberta", "British Columbia", "Manitoba", "New Brunswick",
   "Newfoundland and Labrador", "Northwest Territories", "Nova Scotia",

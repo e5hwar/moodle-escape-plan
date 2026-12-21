@@ -4382,6 +4382,12 @@ tbody td[data-copyable][data-copy][data-copied]::after {
 .address-field > .address-split {
   border-top: 1px solid #404040;
 }
+
+/* A fixed value in the block — the EPA card's Country, held to the United
+   States: the Country row as drawn, minus the chevron, and not a control. */
+.address-row--fixed .address-select {
+  cursor: default;
+}
 .address-field > :first-child {
   border-top: none;
 }

@@ -42,6 +42,12 @@ export function canCancelEpaOrder(o: Pick<EpaCardOrder, "status">): boolean {
   return o.status === "Order Received" || o.status === "Accepted" || o.status === "Action Needed";
 }
 export const EPA_CANCEL_BLOCK = "Printing has started. This order cannot be cancelled.";
+/** A print job can only be cancelled or have its address changed before it
+ *  prints, so Change Address follows Cancel Order's rule exactly. */
+export function canChangeEpaAddress(o: Pick<EpaCardOrder, "status">): boolean {
+  return canCancelEpaOrder(o);
+}
+export const EPA_ADDRESS_BLOCK = "Printing has started. The address can no longer be changed.";
 
 export type SkillBadge = {
   name: string;
@@ -146,6 +152,16 @@ const epaCancelStore = sharedStore<Record<string, true>>("epaCancels", {});
 export const useEpaCancels = epaCancelStore.use;
 export function cancelEpaOrder(id: string): void {
   epaCancelStore.set((prev) => ({ ...prev, [id]: true }));
+}
+
+/* Shipping details an admin changed from the Full Profile, by order id — the
+   card's recipient (Full name) and its address, as Stripe's checkout collects
+   them. Shared the same way, and applied over the seeded order. */
+export type EpaShipTo = { recipient: string; address: string };
+const epaAddressStore = sharedStore<Record<string, EpaShipTo>>("epaShipTo", {});
+export const useEpaAddresses = epaAddressStore.use;
+export function changeEpaAddress(id: string, shipTo: EpaShipTo): void {
+  epaAddressStore.set((prev) => ({ ...prev, [id]: shipTo }));
 }
 
 /** The Certification a purchase bought — "EPA 608 Universal (Certification)"
@@ -357,10 +373,13 @@ function ownProfile(user: User): UserProfile {
   // open. Cancellations this session recorded apply on top.
   const epaEligible = industry === "HVAC" || industry === "Refrigeration";
   const epaCancels = epaCancelStore.get();
+  const epaAddresses = epaAddressStore.get();
   const epaOrders: EpaCardOrder[] = [];
   if (epaEligible && h % 3 !== 2) {
     const count = 1 + (h % 3);
-    const address = `${100 + (h % 8900)} Main St, ${pick(["Austin, TX", "Denver, CO", "Phoenix, AZ", "Chicago, IL", "Miami, FL"], h)} ${pick(ZIPS, h)}`;
+    // City and ZIP picked together, so the ZIP is that city's — the Change
+    // Address form's zipcode lookup agrees with what the row shows.
+    const address = `${100 + (h % 8900)} Main St, ${pick(["Austin, TX 78701", "Denver, CO 80202", "Phoenix, AZ 85004", "Chicago, IL 60614", "Miami, FL 33130"], h)}`;
     for (let i = 0; i < count; i++) {
       const k = hash(`${user.id}:epa${i}`);
       // Older orders are long since delivered (or were cancelled); only the
@@ -374,8 +393,8 @@ function ownProfile(user: User): UserProfile {
         certification: pick(["EPA 608 Universal", "EPA 608 Type I", "EPA 608 Type II", "EPA 608 Type III"], k + 5),
         status: epaCancels[id] ? "Cancelled" : status,
         orderedOn: daysAgo(7 + (k % 40) + i * 120),
-        recipient: user.name,
-        shippingAddress: address,
+        recipient: epaAddresses[id]?.recipient ?? user.name,
+        shippingAddress: epaAddresses[id]?.address ?? address,
         companyPaid: user.userType === "B2B" ? k % 3 !== 0 : undefined,
         tracking: shipped
           ? {
